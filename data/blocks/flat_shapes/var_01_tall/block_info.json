@@ -1,0 +1,71 @@
+{
+  "schema_version": 2,
+  "sub_name": "var_01_tall",
+  "surface_mode": "plane",
+  "surface_center": [
+    0.02,
+    -0.03,
+    0.11
+  ],
+  "surface_normal": [
+    0.0,
+    0.03489949670250097,
+    -0.9993908270190958
+  ],
+  "surface_outward_normal": [
+    -0.0,
+    -0.03489949670250097,
+    0.9993908270190958
+  ],
+  "surface_normal_semantics": "desired spray direction in block-local coordinates; opposite of surface_outward_normal",
+  "tangent_u": [
+    1.0,
+    0.0,
+    0.0
+  ],
+  "tangent_v": [
+    0.0,
+    -0.9993908270190958,
+    -0.03489949670250097
+  ],
+  "extent_u": 1.15,
+  "extent_v": 2.35,
+  "bounding_box": {
+    "min": [
+      -0.5549999999999999,
+      -1.2042842217474377,
+      0.019023550023606565
+    ],
+    "max": [
+      0.595,
+      1.1460291965825626,
+      0.15100690862543864
+    ],
+    "center": [
+      0.020000000000000018,
+      -0.02912751258243751,
+      0.0850152293245226
+    ],
+    "size": [
+      1.15,
+      2.3503134183300003,
+      0.13198335860183208
+    ]
+  },
+  "coordinate_frame": {
+    "local_origin": "varied flat slab local frame",
+    "surface_normal": "desired spray direction in block-local coordinates",
+    "tangent_u": "first paint-grid tangent axis",
+    "tangent_v": "second paint-grid tangent axis"
+  },
+  "paint_model": {
+    "type": "plane_uniform_circular_footprint",
+    "supports_future_point_cells": true
+  },
+  "shape_variant": {
+    "label": "tall_rect",
+    "variant_index": 1,
+    "thickness": 0.05,
+    "tilt_deg": 2.0
+  }
+}

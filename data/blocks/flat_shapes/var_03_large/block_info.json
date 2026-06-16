@@ -1,0 +1,71 @@
+{
+  "schema_version": 2,
+  "sub_name": "var_03_large",
+  "surface_mode": "plane",
+  "surface_center": [
+    0.04,
+    0.03,
+    0.108
+  ],
+  "surface_normal": [
+    -0.017441774902830158,
+    -0.03489949670250097,
+    -0.9992386149554826
+  ],
+  "surface_outward_normal": [
+    0.017441774902830158,
+    0.03489949670250097,
+    0.9992386149554826
+  ],
+  "surface_normal_semantics": "desired spray direction in block-local coordinates; opposite of surface_outward_normal",
+  "tangent_u": [
+    0.9998478806739748,
+    -0.0006088017762229672,
+    -0.017431146610543548
+  ],
+  "tangent_v": [
+    1.0842021724855047e-19,
+    -0.9993906415863166,
+    0.03490480639812529
+  ],
+  "extent_u": 2.1,
+  "extent_v": 2.1,
+  "bounding_box": {
+    "min": [
+      -1.0107123634528152,
+      -1.0217443903657917,
+      0.0030853185931235816
+    ],
+    "max": [
+      1.0898402747076736,
+      1.0799994155306667,
+      0.16295275065910225
+    ],
+    "center": [
+      0.039563955627429204,
+      0.02912751258243751,
+      0.08301903462611292
+    ],
+    "size": [
+      2.100552638160489,
+      2.1017438058964584,
+      0.15986743206597867
+    ]
+  },
+  "coordinate_frame": {
+    "local_origin": "varied flat slab local frame",
+    "surface_normal": "desired spray direction in block-local coordinates",
+    "tangent_u": "first paint-grid tangent axis",
+    "tangent_v": "second paint-grid tangent axis"
+  },
+  "paint_model": {
+    "type": "plane_uniform_circular_footprint",
+    "supports_future_point_cells": true
+  },
+  "shape_variant": {
+    "label": "large_square",
+    "variant_index": 3,
+    "thickness": 0.05,
+    "tilt_deg": 2.0
+  }
+}

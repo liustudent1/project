@@ -1,0 +1,30 @@
+{
+  "part_name": "flat_perturb",
+  "description": "Flat panel small-perturbation curriculum set.",
+  "sub_blocks": [
+    {
+      "sub_dir": "var_00",
+      "type": "flat_perturbation"
+    },
+    {
+      "sub_dir": "var_01",
+      "type": "flat_perturbation"
+    },
+    {
+      "sub_dir": "var_02",
+      "type": "flat_perturbation"
+    },
+    {
+      "sub_dir": "var_03",
+      "type": "flat_perturbation"
+    },
+    {
+      "sub_dir": "var_04",
+      "type": "flat_perturbation"
+    },
+    {
+      "sub_dir": "var_05",
+      "type": "flat_perturbation"
+    }
+  ]
+}

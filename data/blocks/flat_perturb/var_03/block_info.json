@@ -1,0 +1,73 @@
+{
+  "schema_version": 2,
+  "sub_name": "var_03",
+  "surface_mode": "plane",
+  "surface_center": [
+    -0.003983599420123364,
+    -0.027363594788888668,
+    0.10162958265673189
+  ],
+  "surface_normal": [
+    0.021532996096950707,
+    0.028481681680974282,
+    -0.999362358650611
+  ],
+  "surface_outward_normal": [
+    -0.021532996096950707,
+    -0.028481681680974282,
+    0.999362358650611
+  ],
+  "surface_normal_semantics": "desired spray direction in block-local coordinates; opposite of surface_outward_normal",
+  "tangent_u": [
+    0.9997681381595878,
+    -0.0006134381733748694,
+    0.021524256421970558
+  ],
+  "tangent_v": [
+    0.0,
+    -0.9995941263844197,
+    -0.0284882870276347
+  ],
+  "extent_u": 2.1427196779403666,
+  "extent_v": 1.9300556390217947,
+  "bounding_box": {
+    "min": [
+      -1.0750950309262992,
+      -0.9926569479921906,
+      0.0011092513181271274
+    ],
+    "max": [
+      1.0682044818909,
+      0.939353842498462,
+      0.15218179606280607
+    ],
+    "center": [
+      -0.0034452745176996036,
+      -0.026651552746864315,
+      0.0766455236904666
+    ],
+    "size": [
+      2.143299512817199,
+      1.9320107904906525,
+      0.15107254474467896
+    ]
+  },
+  "coordinate_frame": {
+    "local_origin": "perturbed clean slab local frame",
+    "surface_normal": "desired spray direction in block-local coordinates",
+    "tangent_u": "first paint-grid tangent axis",
+    "tangent_v": "second paint-grid tangent axis"
+  },
+  "paint_model": {
+    "type": "plane_uniform_circular_footprint",
+    "supports_future_point_cells": true
+  },
+  "perturbation": {
+    "seed": 20260610,
+    "variant_index": 3,
+    "size_jitter": 0.1,
+    "pos_jitter": 0.05,
+    "tilt_deg": 2.0,
+    "thickness": 0.05
+  }
+}

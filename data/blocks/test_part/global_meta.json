@@ -1,0 +1,61 @@
+{
+  "schema_version": 2,
+  "part_name": "test_part",
+  "num_sub_blocks": 1,
+  "surface_fields": [
+    "surface_center",
+    "surface_normal",
+    "tangent_u",
+    "tangent_v",
+    "extent_u",
+    "extent_v"
+  ],
+  "sub_blocks": [
+    {
+      "sub_dir": "sub_00_flat",
+      "type": "flat",
+      "normal_variance": 0.0,
+      "bounding_box_size": [
+        2.0,
+        2.0,
+        0.30000000000000004
+      ],
+      "original_center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "surface_normal": [
+        0.0020008084606864505,
+        -0.001219045208262904,
+        -0.9999972450794934
+      ],
+      "surface_outward_normal": [
+        -0.0020008084606864505,
+        0.001219045208262904,
+        0.9999972450794934
+      ],
+      "surface_normal_source": "mean_open3d_point_normals",
+      "surface_normal_semantics": "desired spray direction in block-local coordinates; opposite of surface_outward_normal",
+      "surface_center": [
+        -0.0003065628,
+        0.0001867814,
+        0.1532190183
+      ],
+      "tangent_u": [
+        0.9999979984,
+        0.0000024391,
+        0.0020008069
+      ],
+      "tangent_v": [
+        0.0,
+        -0.999999257,
+        0.0012190477
+      ],
+      "extent_u": 2.000601117,
+      "extent_v": 2.0003642283,
+      "surface_mode": "plane",
+      "num_points": 14412
+    }
+  ]
+}

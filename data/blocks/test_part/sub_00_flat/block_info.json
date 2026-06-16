@@ -1,0 +1,98 @@
+{
+  "schema_version": 2,
+  "sub_name": "sub_00_flat",
+  "original_center": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "transform_matrix": [
+    [
+      1.0,
+      0.0,
+      0.0,
+      -0.0
+    ],
+    [
+      0.0,
+      1.0,
+      0.0,
+      -0.0
+    ],
+    [
+      0.0,
+      0.0,
+      1.0,
+      -0.0
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "surface_mode": "plane",
+  "surface_center": [
+    -0.0003065628,
+    0.0001867814,
+    0.1532190183
+  ],
+  "surface_outward_normal": [
+    -0.0020008084606864505,
+    0.001219045208262904,
+    0.9999972450794934
+  ],
+  "surface_normal_source": "mean_open3d_point_normals",
+  "surface_normal_semantics": "desired spray direction in block-local coordinates; opposite of surface_outward_normal",
+  "bounding_box": {
+    "min": [
+      -1.0,
+      -1.0,
+      -0.15000000000000002
+    ],
+    "max": [
+      1.0,
+      1.0,
+      0.15000000000000002
+    ],
+    "center": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "size": [
+      2.0,
+      2.0,
+      0.30000000000000004
+    ]
+  },
+  "surface_normal": [
+    0.0020008084606864505,
+    -0.001219045208262904,
+    -0.9999972450794934
+  ],
+  "tangent_u": [
+    0.9999979984,
+    0.0000024391,
+    0.0020008069
+  ],
+  "tangent_v": [
+    0.0,
+    -0.999999257,
+    0.0012190477
+  ],
+  "extent_u": 2.000601117,
+  "extent_v": 2.0003642283,
+  "coordinate_frame": {
+    "local_origin": "block_local mesh is centered at bounding_box.center",
+    "surface_normal": "desired spray direction in block-local coordinates",
+    "tangent_u": "first paint-grid tangent axis",
+    "tangent_v": "second paint-grid tangent axis"
+  },
+  "paint_model": {
+    "type": "plane_gaussian_footprint",
+    "supports_future_point_cells": true
+  },
+  "num_points": 14412
+}

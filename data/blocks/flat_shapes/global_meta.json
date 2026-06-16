@@ -1,0 +1,22 @@
+{
+  "part_name": "flat_shapes",
+  "description": "Planar rectangular panels with visibly different sizes and aspect ratios.",
+  "sub_blocks": [
+    {
+      "sub_dir": "var_00_wide",
+      "type": "wide_rect"
+    },
+    {
+      "sub_dir": "var_01_tall",
+      "type": "tall_rect"
+    },
+    {
+      "sub_dir": "var_02_small",
+      "type": "small_rect"
+    },
+    {
+      "sub_dir": "var_03_large",
+      "type": "large_square"
+    }
+  ]
+}
