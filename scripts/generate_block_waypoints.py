@@ -42,6 +42,12 @@ def parse_args():
     parser.add_argument("--rows", type=int, default=None, help="Raster rows. Default is derived from extent_v.")
     parser.add_argument("--row_spacing", type=float, default=0.10, help="Target spacing between raster rows in meters.")
     parser.add_argument(
+        "--sweep_axis",
+        choices=["metadata", "long_axis"],
+        default="metadata",
+        help="Raster sweep axis. long_axis sweeps along the larger panel extent and rows along the shorter extent.",
+    )
+    parser.add_argument(
         "--auto_row_spacing",
         action="store_true",
         help="Derive row spacing from spray cone footprint, standoff, and target overlap.",
@@ -125,6 +131,20 @@ def parse_args():
 
 def normalize(vec: torch.Tensor) -> torch.Tensor:
     return vec / (torch.linalg.norm(vec) + 1e-8)
+
+
+def raster_frame_from_meta(meta: dict, sweep_axis: str):
+    """Return sweep axis, row axis, and extents for raster planning."""
+    u_axis = normalize(torch.tensor(meta["tangent_u"], dtype=torch.float32))
+    v_axis = normalize(torch.tensor(meta["tangent_v"], dtype=torch.float32))
+    extent_u = float(meta["extent_u"])
+    extent_v = float(meta["extent_v"])
+    swapped = False
+    if sweep_axis == "long_axis" and extent_v > extent_u:
+        u_axis, v_axis = v_axis, u_axis
+        extent_u, extent_v = extent_v, extent_u
+        swapped = True
+    return u_axis, v_axis, extent_u, extent_v, swapped
 
 
 def spray_direction_from_joints(joints: torch.Tensor) -> torch.Tensor:
@@ -244,6 +264,7 @@ def build_raster(
     auto_row_spacing: bool,
     target_overlap: float,
     cone_half_angle_deg: float,
+    sweep_axis: str,
     spray_lead: float,
     reverse_spray_lead_extra: float,
     spray_time_scale: float,
@@ -254,10 +275,7 @@ def build_raster(
 ):
     center = torch.tensor(meta["surface_center"], dtype=torch.float32)
     normal = normalize(torch.tensor(meta["surface_normal"], dtype=torch.float32))
-    u_axis = normalize(torch.tensor(meta["tangent_u"], dtype=torch.float32))
-    v_axis = normalize(torch.tensor(meta["tangent_v"], dtype=torch.float32))
-    extent_u = float(meta["extent_u"])
-    extent_v = float(meta["extent_v"])
+    u_axis, v_axis, extent_u, extent_v, sweep_swapped = raster_frame_from_meta(meta, sweep_axis)
 
     usable_u = max(0.05, extent_u - 2.0 * margin)
     usable_v = max(0.05, extent_v - 2.0 * margin)
@@ -391,7 +409,7 @@ def build_raster(
 
     nozzle_positions = sampled_surface - normal.unsqueeze(0) * standoff
     normals = normal.unsqueeze(0).repeat(total_steps, 1)
-    return nozzle_positions, normals, sampled_surface, sampled_spray, rows, total_len
+    return nozzle_positions, normals, sampled_surface, sampled_spray, rows, total_len, u_axis, v_axis, extent_u, extent_v, sweep_swapped
 
 
 def main():
@@ -404,7 +422,7 @@ def main():
     with open(info_path) as f:
         info = json.load(f)
     meta = surface_metadata_from_block_info(info, workpiece_pos=DEFAULT_DYNAMIC_WORKPIECE_POS)
-    positions, normals, surface_points, spray_mask, rows, total_len = build_raster(
+    positions, normals, surface_points, spray_mask, rows, total_len, sweep_u_axis, sweep_v_axis, raster_extent_u, raster_extent_v, sweep_swapped = build_raster(
         meta=meta,
         total_steps=args.total_steps,
         standoff=args.standoff,
@@ -416,6 +434,7 @@ def main():
         auto_row_spacing=args.auto_row_spacing,
         target_overlap=args.target_overlap,
         cone_half_angle_deg=args.cone_half_angle_deg,
+        sweep_axis=args.sweep_axis,
         spray_lead=args.spray_lead,
         reverse_spray_lead_extra=args.reverse_spray_lead_extra,
         spray_time_scale=args.spray_time_scale,
@@ -432,7 +451,7 @@ def main():
         kin=DEFAULT_KINEMATICS,
         preferred_tool_y=(
             (
-                torch.tensor(meta["tangent_u"], dtype=positions.dtype, device=positions.device)
+                sweep_u_axis.to(dtype=positions.dtype, device=positions.device)
                 * (-1.0 if args.tool_y_alignment == "reverse_sweep" else 1.0)
             ).unsqueeze(0).repeat(positions.shape[0], 1)
             if args.tool_y_alignment in ("sweep", "reverse_sweep")
@@ -468,6 +487,12 @@ def main():
             "margin": float(args.margin),
             "overscan": float(args.overscan),
             "row_spacing": float(args.row_spacing),
+            "sweep_axis": args.sweep_axis,
+            "sweep_swapped": bool(sweep_swapped),
+            "raster_extent_u": float(raster_extent_u),
+            "raster_extent_v": float(raster_extent_v),
+            "raster_tangent_u": sweep_u_axis.cpu(),
+            "raster_tangent_v": sweep_v_axis.cpu(),
             "auto_row_spacing": bool(args.auto_row_spacing),
             "target_overlap": float(args.target_overlap),
             "cone_half_angle_deg": float(args.cone_half_angle_deg),
@@ -490,8 +515,12 @@ def main():
     print(f"[SUCCESS] Expert trajectory saved: {trajectory_path}")
     print(f"          rows={rows}, steps={positions.shape[0]}, path_length={total_len:.3f} m")
     if rows > 1:
-        print(f"          row_spacing≈{(meta['extent_v'] - 2.0 * args.margin) / (rows - 1):.3f} m")
+        print(f"          row_spacing≈{(raster_extent_v - 2.0 * args.margin) / (rows - 1):.3f} m")
     print(f"          scan_mode={args.scan_mode}, spray_on_steps={int(spray_mask.sum().item())}/{spray_mask.numel()}")
+    print(
+        f"          sweep_axis={args.sweep_axis}, sweep_swapped={sweep_swapped}, "
+        f"raster_extent=({raster_extent_u:.3f}, {raster_extent_v:.3f})"
+    )
     print(f"          margin={args.margin:.3f}, overscan={args.overscan:.3f}, spray_lead={args.spray_lead:.3f}")
     print(
         f"          reverse_spray_lead_extra={args.reverse_spray_lead_extra:.3f}, "
