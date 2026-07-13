@@ -13,6 +13,8 @@ env/
 # Isaac/Omniverse generated logs and caches
 logs/
 *.log
+code_backup/logs_archive_*/
+code_backup/project_file_cleanup_*/
 
 # Model/checkpoint artifacts
 *.pt
