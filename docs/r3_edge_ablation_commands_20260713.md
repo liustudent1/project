@@ -12,19 +12,19 @@ Run the commands externally in PowerShell.  The script only plans commands and d
 Generate course:
 
 ```powershell
-"D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\generate_curved_surface_course.py --output curved_surfaces/cylinder_r3_mid_rows13_ablation_A_current_baseline_v1 --radius 3.0 --rows 13 --margin_mode footprint --footprint_margin_clearance 0.001 --total_steps 2835 --target_spray_speed 0.4236 --line_profile uniform --entry_hold_steps 40 --turn_steps 14 --turn_spray_mode edge_on --terminal_off_steps 80
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\generate_curved_surface_course.py --output curved_surfaces/cylinder_r3_mid_rows13_ablation_A_current_baseline_v1 --radius 3.0 --rows 13 --margin_mode footprint --footprint_margin_clearance 0.001 --total_steps 2835 --target_spray_speed 0.4236 --line_profile uniform --entry_hold_steps 40 --turn_steps 14 --turn_spray_mode edge_on --terminal_off_steps 80
 ```
 
 Convert OBJ to USD:
 
 ```powershell
-"D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p vision\convert_obj_to_usd.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_A_current_baseline_v1 --headless
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p vision\convert_obj_to_usd.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_A_current_baseline_v1 --headless
 ```
 
 Pure teacher replay:
 
 ```powershell
-"D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\play.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_A_current_baseline_v1 --checkpoint "D:\arm_project\logs\shape_03_large_phase_speed_final_v1\model_1511.pt" --episode_length_s 64.0 --enable_phase_tracking --phase_max_stall_steps 12 --speed_compensated_deposit --enable_surface_geometry_obs --disable_invalid_spray_termination --expert_action_blend 1.0 --paint_deposit_rate 0.0408 --require_contained_footprint --footprint_containment_margin 0.001 --edge_metric_band_fraction 0.080 --metrics_export_path logs\replay_metrics\r3_edge_ablation_A_current_baseline_pure_teacher.csv --metrics_export_interval 10 --progress_interval 100 --smooth_paint_vis --stop_on_phase_complete --phase_complete_hold_steps 80 --hold_final_frame
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\play.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_A_current_baseline_v1 --checkpoint "D:\arm_project\logs\shape_03_large_phase_speed_final_v1\model_1511.pt" --episode_length_s 64.0 --enable_phase_tracking --phase_max_stall_steps 12 --speed_compensated_deposit --enable_surface_geometry_obs --disable_invalid_spray_termination --expert_action_blend 1.0 --paint_deposit_rate 0.0408 --require_contained_footprint --footprint_containment_margin 0.001 --edge_metric_band_fraction 0.080 --metrics_export_path logs\replay_metrics\r3_edge_ablation_A_current_baseline_pure_teacher.csv --metrics_export_interval 10 --progress_interval 100 --smooth_paint_vis --stop_on_phase_complete --phase_complete_hold_steps 80 --hold_final_frame
 ```
 
 Summarize:
@@ -40,19 +40,19 @@ python scripts\summarize_replay_metrics.py --csv logs\replay_metrics\r3_edge_abl
 Generate course:
 
 ```powershell
-"D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\generate_curved_surface_course.py --output curved_surfaces/cylinder_r3_mid_rows13_ablation_B_zero_clearance_v1 --radius 3.0 --rows 13 --margin_mode footprint --footprint_margin_clearance 0.000 --total_steps 2835 --target_spray_speed 0.4236 --line_profile uniform --entry_hold_steps 40 --turn_steps 14 --turn_spray_mode edge_on --terminal_off_steps 80
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\generate_curved_surface_course.py --output curved_surfaces/cylinder_r3_mid_rows13_ablation_B_zero_clearance_v1 --radius 3.0 --rows 13 --margin_mode footprint --footprint_margin_clearance 0.000 --total_steps 2835 --target_spray_speed 0.4236 --line_profile uniform --entry_hold_steps 40 --turn_steps 14 --turn_spray_mode edge_on --terminal_off_steps 80
 ```
 
 Convert OBJ to USD:
 
 ```powershell
-"D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p vision\convert_obj_to_usd.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_B_zero_clearance_v1 --headless
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p vision\convert_obj_to_usd.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_B_zero_clearance_v1 --headless
 ```
 
 Pure teacher replay:
 
 ```powershell
-"D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\play.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_B_zero_clearance_v1 --checkpoint "D:\arm_project\logs\shape_03_large_phase_speed_final_v1\model_1511.pt" --episode_length_s 64.0 --enable_phase_tracking --phase_max_stall_steps 12 --speed_compensated_deposit --enable_surface_geometry_obs --disable_invalid_spray_termination --expert_action_blend 1.0 --paint_deposit_rate 0.0408 --require_contained_footprint --footprint_containment_margin 0.001 --edge_metric_band_fraction 0.080 --metrics_export_path logs\replay_metrics\r3_edge_ablation_B_zero_clearance_pure_teacher.csv --metrics_export_interval 10 --progress_interval 100 --smooth_paint_vis --stop_on_phase_complete --phase_complete_hold_steps 80 --hold_final_frame
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\play.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_B_zero_clearance_v1 --checkpoint "D:\arm_project\logs\shape_03_large_phase_speed_final_v1\model_1511.pt" --episode_length_s 64.0 --enable_phase_tracking --phase_max_stall_steps 12 --speed_compensated_deposit --enable_surface_geometry_obs --disable_invalid_spray_termination --expert_action_blend 1.0 --paint_deposit_rate 0.0408 --require_contained_footprint --footprint_containment_margin 0.001 --edge_metric_band_fraction 0.080 --metrics_export_path logs\replay_metrics\r3_edge_ablation_B_zero_clearance_pure_teacher.csv --metrics_export_interval 10 --progress_interval 100 --smooth_paint_vis --stop_on_phase_complete --phase_complete_hold_steps 80 --hold_final_frame
 ```
 
 Summarize:
@@ -68,19 +68,19 @@ python scripts\summarize_replay_metrics.py --csv logs\replay_metrics\r3_edge_abl
 Generate course:
 
 ```powershell
-"D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\generate_curved_surface_course.py --output curved_surfaces/cylinder_r3_mid_rows13_ablation_C_edge_slow_profile_v1 --radius 3.0 --rows 13 --margin_mode footprint --footprint_margin_clearance 0.001 --total_steps 2835 --target_spray_speed 0.4236 --line_profile smoothstep_edge_slow --entry_hold_steps 40 --turn_steps 14 --turn_spray_mode edge_on --terminal_off_steps 80
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\generate_curved_surface_course.py --output curved_surfaces/cylinder_r3_mid_rows13_ablation_C_edge_slow_profile_v1 --radius 3.0 --rows 13 --margin_mode footprint --footprint_margin_clearance 0.001 --total_steps 2835 --target_spray_speed 0.4236 --line_profile smoothstep_edge_slow --entry_hold_steps 40 --turn_steps 14 --turn_spray_mode edge_on --terminal_off_steps 80
 ```
 
 Convert OBJ to USD:
 
 ```powershell
-"D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p vision\convert_obj_to_usd.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_C_edge_slow_profile_v1 --headless
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p vision\convert_obj_to_usd.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_C_edge_slow_profile_v1 --headless
 ```
 
 Pure teacher replay:
 
 ```powershell
-"D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\play.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_C_edge_slow_profile_v1 --checkpoint "D:\arm_project\logs\shape_03_large_phase_speed_final_v1\model_1511.pt" --episode_length_s 64.0 --enable_phase_tracking --phase_max_stall_steps 12 --speed_compensated_deposit --enable_surface_geometry_obs --disable_invalid_spray_termination --expert_action_blend 1.0 --paint_deposit_rate 0.0408 --require_contained_footprint --footprint_containment_margin 0.001 --edge_metric_band_fraction 0.080 --metrics_export_path logs\replay_metrics\r3_edge_ablation_C_edge_slow_profile_pure_teacher.csv --metrics_export_interval 10 --progress_interval 100 --smooth_paint_vis --stop_on_phase_complete --phase_complete_hold_steps 80 --hold_final_frame
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\play.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_C_edge_slow_profile_v1 --checkpoint "D:\arm_project\logs\shape_03_large_phase_speed_final_v1\model_1511.pt" --episode_length_s 64.0 --enable_phase_tracking --phase_max_stall_steps 12 --speed_compensated_deposit --enable_surface_geometry_obs --disable_invalid_spray_termination --expert_action_blend 1.0 --paint_deposit_rate 0.0408 --require_contained_footprint --footprint_containment_margin 0.001 --edge_metric_band_fraction 0.080 --metrics_export_path logs\replay_metrics\r3_edge_ablation_C_edge_slow_profile_pure_teacher.csv --metrics_export_interval 10 --progress_interval 100 --smooth_paint_vis --stop_on_phase_complete --phase_complete_hold_steps 80 --hold_final_frame
 ```
 
 Summarize:
@@ -96,19 +96,19 @@ python scripts\summarize_replay_metrics.py --csv logs\replay_metrics\r3_edge_abl
 Generate course:
 
 ```powershell
-"D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\generate_curved_surface_course.py --output curved_surfaces/cylinder_r3_mid_rows13_ablation_D_turn_spray_off_v1 --radius 3.0 --rows 13 --margin_mode footprint --footprint_margin_clearance 0.001 --total_steps 2835 --target_spray_speed 0.4236 --line_profile uniform --entry_hold_steps 40 --turn_steps 14 --turn_spray_mode off --terminal_off_steps 80
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\generate_curved_surface_course.py --output curved_surfaces/cylinder_r3_mid_rows13_ablation_D_turn_spray_off_v1 --radius 3.0 --rows 13 --margin_mode footprint --footprint_margin_clearance 0.001 --total_steps 2835 --target_spray_speed 0.4236 --line_profile uniform --entry_hold_steps 40 --turn_steps 14 --turn_spray_mode off --terminal_off_steps 80
 ```
 
 Convert OBJ to USD:
 
 ```powershell
-"D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p vision\convert_obj_to_usd.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_D_turn_spray_off_v1 --headless
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p vision\convert_obj_to_usd.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_D_turn_spray_off_v1 --headless
 ```
 
 Pure teacher replay:
 
 ```powershell
-"D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\play.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_D_turn_spray_off_v1 --checkpoint "D:\arm_project\logs\shape_03_large_phase_speed_final_v1\model_1511.pt" --episode_length_s 64.0 --enable_phase_tracking --phase_max_stall_steps 12 --speed_compensated_deposit --enable_surface_geometry_obs --disable_invalid_spray_termination --expert_action_blend 1.0 --paint_deposit_rate 0.0408 --require_contained_footprint --footprint_containment_margin 0.001 --edge_metric_band_fraction 0.080 --metrics_export_path logs\replay_metrics\r3_edge_ablation_D_turn_spray_off_pure_teacher.csv --metrics_export_interval 10 --progress_interval 100 --smooth_paint_vis --stop_on_phase_complete --phase_complete_hold_steps 80 --hold_final_frame
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\play.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_D_turn_spray_off_v1 --checkpoint "D:\arm_project\logs\shape_03_large_phase_speed_final_v1\model_1511.pt" --episode_length_s 64.0 --enable_phase_tracking --phase_max_stall_steps 12 --speed_compensated_deposit --enable_surface_geometry_obs --disable_invalid_spray_termination --expert_action_blend 1.0 --paint_deposit_rate 0.0408 --require_contained_footprint --footprint_containment_margin 0.001 --edge_metric_band_fraction 0.080 --metrics_export_path logs\replay_metrics\r3_edge_ablation_D_turn_spray_off_pure_teacher.csv --metrics_export_interval 10 --progress_interval 100 --smooth_paint_vis --stop_on_phase_complete --phase_complete_hold_steps 80 --hold_final_frame
 ```
 
 Summarize:
@@ -124,19 +124,19 @@ python scripts\summarize_replay_metrics.py --csv logs\replay_metrics\r3_edge_abl
 Generate course:
 
 ```powershell
-"D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\generate_curved_surface_course.py --output curved_surfaces/cylinder_r3_mid_rows13_ablation_E_u_edge_fast_pass_v1 --radius 3.0 --rows 13 --margin_mode footprint --footprint_margin_clearance 0.001 --total_steps 2835 --target_spray_speed 0.4236 --line_profile uniform --entry_hold_steps 40 --turn_steps 14 --turn_spray_mode edge_on --terminal_off_steps 80 --edge_pass_repeats 1 --edge_pass_axes u --edge_pass_sides left,right --edge_pass_speed_scale 4.0
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\generate_curved_surface_course.py --output curved_surfaces/cylinder_r3_mid_rows13_ablation_E_u_edge_fast_pass_v1 --radius 3.0 --rows 13 --margin_mode footprint --footprint_margin_clearance 0.001 --total_steps 2835 --target_spray_speed 0.4236 --line_profile uniform --entry_hold_steps 40 --turn_steps 14 --turn_spray_mode edge_on --terminal_off_steps 80 --edge_pass_repeats 1 --edge_pass_axes u --edge_pass_sides left,right --edge_pass_speed_scale 4.0
 ```
 
 Convert OBJ to USD:
 
 ```powershell
-"D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p vision\convert_obj_to_usd.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_E_u_edge_fast_pass_v1 --headless
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p vision\convert_obj_to_usd.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_E_u_edge_fast_pass_v1 --headless
 ```
 
 Pure teacher replay:
 
 ```powershell
-"D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\play.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_E_u_edge_fast_pass_v1 --checkpoint "D:\arm_project\logs\shape_03_large_phase_speed_final_v1\model_1511.pt" --episode_length_s 64.0 --enable_phase_tracking --phase_max_stall_steps 12 --speed_compensated_deposit --enable_surface_geometry_obs --disable_invalid_spray_termination --expert_action_blend 1.0 --paint_deposit_rate 0.0408 --require_contained_footprint --footprint_containment_margin 0.001 --edge_metric_band_fraction 0.080 --metrics_export_path logs\replay_metrics\r3_edge_ablation_E_u_edge_fast_pass_pure_teacher.csv --metrics_export_interval 10 --progress_interval 100 --smooth_paint_vis --stop_on_phase_complete --phase_complete_hold_steps 80 --hold_final_frame
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\play.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_E_u_edge_fast_pass_v1 --checkpoint "D:\arm_project\logs\shape_03_large_phase_speed_final_v1\model_1511.pt" --episode_length_s 64.0 --enable_phase_tracking --phase_max_stall_steps 12 --speed_compensated_deposit --enable_surface_geometry_obs --disable_invalid_spray_termination --expert_action_blend 1.0 --paint_deposit_rate 0.0408 --require_contained_footprint --footprint_containment_margin 0.001 --edge_metric_band_fraction 0.080 --metrics_export_path logs\replay_metrics\r3_edge_ablation_E_u_edge_fast_pass_pure_teacher.csv --metrics_export_interval 10 --progress_interval 100 --smooth_paint_vis --stop_on_phase_complete --phase_complete_hold_steps 80 --hold_final_frame
 ```
 
 Summarize:
@@ -152,19 +152,19 @@ python scripts\summarize_replay_metrics.py --csv logs\replay_metrics\r3_edge_abl
 Generate course:
 
 ```powershell
-"D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\generate_curved_surface_course.py --output curved_surfaces/cylinder_r3_mid_rows13_ablation_F_all_edge_fast_pass_v1 --radius 3.0 --rows 13 --margin_mode footprint --footprint_margin_clearance 0.001 --total_steps 2835 --target_spray_speed 0.4236 --line_profile uniform --entry_hold_steps 40 --turn_steps 14 --turn_spray_mode edge_on --terminal_off_steps 80 --edge_pass_repeats 1 --edge_pass_axes both --edge_pass_sides left,right,top,bottom --edge_pass_speed_scale 4.0
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\generate_curved_surface_course.py --output curved_surfaces/cylinder_r3_mid_rows13_ablation_F_all_edge_fast_pass_v1 --radius 3.0 --rows 13 --margin_mode footprint --footprint_margin_clearance 0.001 --total_steps 2835 --target_spray_speed 0.4236 --line_profile uniform --entry_hold_steps 40 --turn_steps 14 --turn_spray_mode edge_on --terminal_off_steps 80 --edge_pass_repeats 1 --edge_pass_axes both --edge_pass_sides left,right,top,bottom --edge_pass_speed_scale 4.0
 ```
 
 Convert OBJ to USD:
 
 ```powershell
-"D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p vision\convert_obj_to_usd.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_F_all_edge_fast_pass_v1 --headless
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p vision\convert_obj_to_usd.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_F_all_edge_fast_pass_v1 --headless
 ```
 
 Pure teacher replay:
 
 ```powershell
-"D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\play.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_F_all_edge_fast_pass_v1 --checkpoint "D:\arm_project\logs\shape_03_large_phase_speed_final_v1\model_1511.pt" --episode_length_s 64.0 --enable_phase_tracking --phase_max_stall_steps 12 --speed_compensated_deposit --enable_surface_geometry_obs --disable_invalid_spray_termination --expert_action_blend 1.0 --paint_deposit_rate 0.0408 --require_contained_footprint --footprint_containment_margin 0.001 --edge_metric_band_fraction 0.080 --metrics_export_path logs\replay_metrics\r3_edge_ablation_F_all_edge_fast_pass_pure_teacher.csv --metrics_export_interval 10 --progress_interval 100 --smooth_paint_vis --stop_on_phase_complete --phase_complete_hold_steps 80 --hold_final_frame
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\play.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_F_all_edge_fast_pass_v1 --checkpoint "D:\arm_project\logs\shape_03_large_phase_speed_final_v1\model_1511.pt" --episode_length_s 64.0 --enable_phase_tracking --phase_max_stall_steps 12 --speed_compensated_deposit --enable_surface_geometry_obs --disable_invalid_spray_termination --expert_action_blend 1.0 --paint_deposit_rate 0.0408 --require_contained_footprint --footprint_containment_margin 0.001 --edge_metric_band_fraction 0.080 --metrics_export_path logs\replay_metrics\r3_edge_ablation_F_all_edge_fast_pass_pure_teacher.csv --metrics_export_interval 10 --progress_interval 100 --smooth_paint_vis --stop_on_phase_complete --phase_complete_hold_steps 80 --hold_final_frame
 ```
 
 Summarize:

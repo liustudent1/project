@@ -42,7 +42,7 @@ def parse_args():
 
 
 def command_prefix(args):
-    return f'"{args.conda}" run --no-capture-output -n {args.env} "{args.isaaclab}" -p'
+    return f'& "{args.conda}" run --no-capture-output -n {args.env} "{args.isaaclab}" -p'
 
 
 def base_course_args(output: str):
