@@ -433,6 +433,25 @@ scale: !!python/tuple [1.0, 1.0, 1.0]
     path.write_text(text, encoding="utf-8")
 
 
+def update_global_meta(parent: Path, sub_dir: str):
+    meta_path = parent / "global_meta.json"
+    if meta_path.exists():
+        try:
+            global_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            global_meta = {}
+    else:
+        global_meta = {}
+
+    global_meta.setdefault("part_name", parent.name)
+    global_meta.setdefault("description", "Low-curvature parametric surface curriculum.")
+    existing = global_meta.get("sub_blocks", [])
+    filtered = [entry for entry in existing if entry.get("sub_dir") != sub_dir]
+    filtered.append({"sub_dir": sub_dir, "type": "low_curvature_cylinder"})
+    global_meta["sub_blocks"] = filtered
+    meta_path.write_text(json.dumps(global_meta, indent=2), encoding="utf-8")
+
+
 def main():
     args = parse_args()
     output_dir = PROJECT_ROOT / "data" / "blocks" / args.output
@@ -501,13 +520,7 @@ def main():
     torch.save(waypoint_data, output_dir / "optimized_aco_waypoints.pt")
     torch.save(joints, output_dir / "expert_trajectory.pt")
 
-    parent = output_dir.parent
-    global_meta = {
-        "part_name": parent.name,
-        "description": "Low-curvature parametric surface curriculum.",
-        "sub_blocks": [{"sub_dir": output_dir.name, "type": "low_curvature_cylinder"}],
-    }
-    (parent / "global_meta.json").write_text(json.dumps(global_meta, indent=2), encoding="utf-8")
+    update_global_meta(output_dir.parent, output_dir.name)
     print(f"[SUCCESS] Generated course: {output_dir}")
     print(f"          radius={args.radius:.3f} m, curvature={1.0 / args.radius:.4f} 1/m")
     print(f"          steps={waypoint_data['positions'].shape[0]}, rows={args.rows}, spray_on={int(waypoint_data['spray_mask'].sum())}")
