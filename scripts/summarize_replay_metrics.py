@@ -14,7 +14,17 @@ from pathlib import Path
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Summarize exported play.py replay metrics.")
-    parser.add_argument("--csv", required=True, help="Path to a metrics CSV exported by scripts/play.py.")
+    parser.add_argument(
+        "--csv",
+        nargs="+",
+        required=True,
+        help="Path(s) to metrics CSV files exported by scripts/play.py.",
+    )
+    parser.add_argument(
+        "--compare",
+        action="store_true",
+        help="Print a compact comparison table when multiple CSV files are provided.",
+    )
     parser.add_argument(
         "--stage",
         choices=("auto", "teacher", "bc", "ppo", "policy"),
@@ -128,9 +138,132 @@ def passed_decision_for_stage(stage: str):
     )
 
 
+def summarize_for_compare(args, csv_path: Path):
+    rows = read_rows(csv_path)
+    if not rows:
+        raise RuntimeError(f"No metric rows found: {csv_path}")
+    final = rows[-1]
+    stage = infer_stage(csv_path, final) if args.stage == "auto" else args.stage
+    on_rows = [row for row in rows if row.get("spray") == "ON"]
+    cmd_invalid_rows = [row for row in rows if row.get("spray") == "CMD_INVALID"]
+    edge_missed = {
+        "u-": as_float(final, "edge_u_min_missed"),
+        "u+": as_float(final, "edge_u_max_missed"),
+        "v-": as_float(final, "edge_v_min_missed"),
+        "v+": as_float(final, "edge_v_max_missed"),
+    }
+    edge_high = {
+        "u-": as_float(final, "edge_u_min_high"),
+        "u+": as_float(final, "edge_u_max_high"),
+        "v-": as_float(final, "edge_v_min_high"),
+        "v+": as_float(final, "edge_v_max_high"),
+    }
+    core_missed = {}
+    if has_metric(final, "edge_u_min_core_missed"):
+        core_missed = {
+            "u-": as_float(final, "edge_u_min_core_missed"),
+            "u+": as_float(final, "edge_u_max_core_missed"),
+            "v-": as_float(final, "edge_v_min_core_missed"),
+            "v+": as_float(final, "edge_v_max_core_missed"),
+        }
+    worst_edge_side, worst_edge_value = max(edge_missed.items(), key=lambda item: item[1])
+    worst_high_side, worst_high_value = max(edge_high.items(), key=lambda item: item[1])
+    if core_missed:
+        worst_core_side, worst_core_value = max(core_missed.items(), key=lambda item: item[1])
+    else:
+        worst_core_side, worst_core_value = worst_edge_side, worst_edge_value
+    final_phase = as_int(final, "phase")
+    phase_total = as_int(final, "phase_total")
+    phase_ratio = final_phase / phase_total if phase_total > 0 else 0.0
+    peak_footprint_outside_on = max_of(on_rows, "footprint_outside")
+    peak_edge_high = max(max_of(rows, key) for key in [
+        "edge_u_min_high",
+        "edge_u_max_high",
+        "edge_v_min_high",
+        "edge_v_max_high",
+    ])
+    failures = []
+    if as_float(final, "painted") < args.min_painted:
+        failures.append("painted")
+    if as_float(final, "overpaint") > args.max_final_overpaint:
+        failures.append("overpaint")
+    if as_float(final, "edge_missed") > args.max_final_edge_missed:
+        failures.append("edge")
+    if worst_core_value > args.max_final_edge_core_missed:
+        failures.append(f"core:{worst_core_side}")
+    if phase_ratio < args.min_phase_ratio:
+        failures.append("phase")
+    if len(cmd_invalid_rows) / max(1, len(rows)) > args.max_cmd_invalid_ratio:
+        failures.append("cmd")
+    if peak_footprint_outside_on > args.max_peak_footprint_outside:
+        failures.append("outside")
+    if peak_edge_high > args.max_peak_edge_high:
+        failures.append("edge_high")
+    return {
+        "csv": csv_path.name,
+        "stage": stage,
+        "painted": as_float(final, "painted"),
+        "overpaint": as_float(final, "overpaint"),
+        "edge_missed": as_float(final, "edge_missed"),
+        "worst_edge": f"{worst_edge_side}:{worst_edge_value:.1f}",
+        "worst_core": f"{worst_core_side}:{worst_core_value:.1f}",
+        "corner_missed": as_float(final, "corner_missed"),
+        "peak_outside": peak_footprint_outside_on,
+        "peak_edge_high": peak_edge_high,
+        "cmd_invalid": len(cmd_invalid_rows),
+        "phase": phase_ratio,
+        "decision": "REVIEW" if failures else "PASS",
+        "reasons": ",".join(failures),
+    }
+
+
+def print_compare(args, csv_paths):
+    summaries = [summarize_for_compare(args, path) for path in csv_paths]
+    headers = [
+        "csv",
+        "stage",
+        "painted",
+        "over",
+        "edge",
+        "worst_edge",
+        "worst_core",
+        "corner",
+        "outside",
+        "edge_high",
+        "cmd",
+        "phase",
+        "decision",
+        "reasons",
+    ]
+    print(",".join(headers))
+    for row in summaries:
+        values = [
+            row["csv"],
+            row["stage"],
+            f"{row['painted']:.2f}",
+            f"{row['overpaint']:.2f}",
+            f"{row['edge_missed']:.2f}",
+            row["worst_edge"],
+            row["worst_core"],
+            f"{row['corner_missed']:.1f}",
+            f"{row['peak_outside']:.2f}",
+            f"{row['peak_edge_high']:.2f}",
+            str(row["cmd_invalid"]),
+            f"{row['phase']:.3f}",
+            row["decision"],
+            row["reasons"],
+        ]
+        print(",".join(values))
+
+
 def main():
     args = parse_args()
-    csv_path = Path(args.csv)
+    csv_paths = [Path(path) for path in args.csv]
+    if args.compare or len(csv_paths) > 1:
+        print_compare(args, csv_paths)
+        return
+
+    csv_path = csv_paths[0]
     rows = read_rows(csv_path)
     if not rows:
         raise RuntimeError(f"No metric rows found: {csv_path}")

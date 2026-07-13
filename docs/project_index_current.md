@@ -77,10 +77,11 @@ envs/
 scripts/
   train.py                 PPO 训练入口，包含 BC warmup、BC replay、roll-in 与局部样本加权
   play.py                  展示入口，包含喷涂指标、边缘/角点/seam 诊断、CSV 导出和终帧保持
-  summarize_replay_metrics.py  replay CSV 终态与过程安全风险汇总
+  summarize_replay_metrics.py  replay CSV 终态与过程安全风险汇总，支持多 CSV 对比
   generate_curved_surface_course.py  曲面课程生成，支持 footprint margin 和单侧 clearance
   assess_course_partition.py  课程分区/合并判断工具
   generate_cylinder_shared_edge_pair.py  诊断用共享边课程生成
+  plan_r3_edge_ablation.py  生成 R3 边缘工艺消融命令，不直接启动训练
   diagnose_expert_trajectory.py  专家轨迹诊断
 ```
 
@@ -91,6 +92,7 @@ docs/
   project_index_current.md
   project_research_baseline_20260713.md
   project_status_20260713_r3_mid_curvature_report.md
+  r3_edge_ablation_commands_20260713.md
   curve_surface_research_flow_20260630.md
   project_status_20260701_curve_bc_report.md
   archive/historical_20260701/
@@ -110,6 +112,7 @@ code_backup/logs_archive_20260708/
 ## 后续建议
 
 1. 先冻结当前 R3 `margin1 + rate=0.0408` BC 结果为临时候选。
-2. 不继续在 `umin0` BC 分支上追加训练，除非重新设计 BC 数据采样或入口恢复机制。
-3. 若必须把 `edge_core_missed u-` 压到 40% 以下，优先做专家课程/几何设计修正，而不是指望 PPO 自发补边。
-4. 下一阶段更有研究价值的是进入“真实曲率变化或真实几何拼接”的课程，而不是继续在同一圆柱面内部做人为 seam。
+2. 先执行 `docs/r3_edge_ablation_commands_20260713.md` 中的 A-F pure teacher 边缘工艺消融，确认边缘缺漏来自课程、沉积参数还是指标定义。
+3. 不继续在 `umin0` BC 分支上追加训练，除非重新设计 BC 数据采样或入口恢复机制。
+4. 若必须把 `edge_core_missed u-` 压到 40% 以下，优先做专家课程/几何设计修正，而不是指望 PPO 自发补边。
+5. 下一阶段更有研究价值的是进入“真实曲率变化或真实几何拼接”的课程，而不是继续在同一圆柱面内部做人为 seam。
