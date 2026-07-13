@@ -1,0 +1,83 @@
+{
+  "schema_version": 3,
+  "sub_name": "cylinder_r4_low",
+  "surface_mode": "cylinder",
+  "surface_center": [
+    0.0,
+    0.0,
+    0.09
+  ],
+  "surface_normal": [
+    -0.0,
+    -0.20791169081775934,
+    -0.9781476007338057
+  ],
+  "surface_outward_normal": [
+    0.0,
+    0.20791169081775934,
+    0.9781476007338057
+  ],
+  "tangent_u": [
+    1.0,
+    0.0,
+    0.0
+  ],
+  "tangent_v": [
+    0.0,
+    0.9781476007338057,
+    -0.20791169081775934
+  ],
+  "extent_u": 1.8,
+  "extent_v": 1.4,
+  "cylinder_axis_point": [
+    0.0,
+    -0.8316467632710374,
+    -3.822590402935223
+  ],
+  "cylinder_axis": [
+    1.0,
+    0.0,
+    0.0
+  ],
+  "cylinder_radius": 4.0,
+  "cylinder_angle_min": 0.03443951023931957,
+  "cylinder_angle_max": 0.38443951023931955,
+  "bounding_box": {
+    "min": [
+      -0.9,
+      -0.6956375878373587,
+      -0.16090570559585204
+    ],
+    "max": [
+      0.9,
+      0.6685117037379706,
+      0.17503767178870033
+    ],
+    "center": [
+      0.0,
+      -0.013562942049694049,
+      0.007065983096424144
+    ],
+    "size": [
+      1.8,
+      1.3641492915753295,
+      0.3359433773845524
+    ]
+  },
+  "coordinate_frame": {
+    "u": "cylinder axis distance",
+    "v": "signed arc length from patch apex",
+    "surface_normal": "desired inward spray direction"
+  },
+  "paint_model": {
+    "type": "cylinder_parametric_circular_footprint"
+  },
+  "course": {
+    "region_type": "low_curvature",
+    "principal_curvatures": [
+      0.0,
+      0.25
+    ],
+    "center_tilt_deg": 12.0
+  }
+}

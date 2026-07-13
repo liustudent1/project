@@ -47,7 +47,7 @@ def invalid_spray_detected(
     spray_dir = quat_rotate(quat, (1.0, 0.0, 0.0))
     spray_dir = spray_dir / (torch.linalg.norm(spray_dir, dim=1, keepdim=True) + 1e-8)
 
-    t, _, hit_u, hit_v, denom = surface_metadata.project_ray_to_surface(env, nozzle_pos, spray_dir)
+    t, hit, hit_u, hit_v, denom = surface_metadata.project_ray_to_surface(env, nozzle_pos, spray_dir)
     extent_u, extent_v = surface_metadata.surface_extents(env)
     inside = (
         (hit_u >= -extent_u / 2 - margin)
@@ -56,14 +56,17 @@ def invalid_spray_detected(
         & (hit_v <= extent_v / 2 + margin)
     )
     valid = (denom > 1e-4) & (t > min_standoff) & (t < max_standoff) & inside
-    surface_normal = surface_metadata.surface_normal(env).unsqueeze(0)
-    align_cos = torch.sum(spray_dir * surface_normal, dim=1)
+    local_normal = surface_metadata.surface_normal_at(env, hit)
+    align_cos = torch.sum(spray_dir * local_normal, dim=1)
     valid = valid & (align_cos > min_alignment_cos)
     planned_on = torch.ones(env.num_envs, dtype=torch.bool, device=env.device)
     if hasattr(env, "expert_spray_mask"):
-        step = env.episode_length_buf - 1
-        if hasattr(env, "traj_offset_buf"):
-            step = step + env.traj_offset_buf
+        if hasattr(env, "trajectory_progress_buf") and os.environ.get("PAINTING_ENABLE_PHASE_TRACKING", "0") == "1":
+            step = env.trajectory_progress_buf
+        else:
+            step = env.episode_length_buf - 1
+            if hasattr(env, "traj_offset_buf"):
+                step = step + env.traj_offset_buf
         step = step.clamp(0, env.expert_spray_mask.shape[0] - 1).long()
         planned_on = env.expert_spray_mask.to(env.device).bool()[step]
 
@@ -91,6 +94,10 @@ def reset_to_trajectory(env: ManagerBasedEnv, env_ids: torch.Tensor, asset_cfg: 
         env.paint_grid[env_ids] = 0.0
     if hasattr(env, "invalid_spray_count"):
         env.invalid_spray_count[env_ids] = 0
+    if hasattr(env, "_paint_speed_initialized"):
+        env._paint_speed_initialized[env_ids] = False
+    if hasattr(env, "_tcp_speed_reward_initialized"):
+        env._tcp_speed_reward_initialized[env_ids] = False
 
     deposit_min = float(os.environ.get("PAINT_DEPOSIT_RATE_MIN", os.environ.get("PAINT_DEPOSIT_RATE", "0.075")))
     deposit_max = float(os.environ.get("PAINT_DEPOSIT_RATE_MAX", os.environ.get("PAINT_DEPOSIT_RATE", "0.075")))
@@ -138,6 +145,10 @@ def reset_to_trajectory(env: ManagerBasedEnv, env_ids: torch.Tensor, asset_cfg: 
 
     if hasattr(env, "traj_offset_buf"):
         env.traj_offset_buf[env_ids] = random_starts
+    if hasattr(env, "trajectory_progress_buf"):
+        env.trajectory_progress_buf[env_ids] = random_starts
+    if hasattr(env, "trajectory_phase_stall_buf"):
+        env.trajectory_phase_stall_buf[env_ids] = 0
 
     zero_velocity = torch.zeros_like(target_joint_pos)
     robot.write_joint_state_to_sim(target_joint_pos, zero_velocity, env_ids=env_ids)

@@ -1,7 +1,8 @@
-"""Shared surface metadata helpers for static boards and dynamic blocks.
+"""Shared parametric-surface helpers for static and dynamic workpieces.
 
-The current reward model uses a local tangent plane as a light-weight paint
-surface. Later point-cloud paint cells can be added behind this same interface.
+Plane and low-curvature cylinder patches share the same ``(u, v)`` paint-grid
+coordinates.  Keeping geometry behind this module prevents rewards, safety
+checks, observations, and visualization from silently using different surfaces.
 """
 
 import torch
@@ -113,6 +114,24 @@ def surface_metadata_from_block_info(info, workpiece_pos=(0.0, 2.0, 0.0)):
         "board_w": extent_u,
         "board_h": extent_v,
     }
+    if "internal_seams" in info:
+        meta["internal_seams"] = info["internal_seams"]
+    if "diagnostic_only" in info:
+        meta["diagnostic_only"] = bool(info["diagnostic_only"])
+        meta["diagnostic_reason"] = str(info.get("diagnostic_reason", ""))
+    if meta["surface_mode"] == "cylinder":
+        axis_point_local = [float(v) for v in info["cylinder_axis_point"]]
+        meta.update(
+            {
+                "cylinder_axis_point": [
+                    float(workpiece_pos[i] + axis_point_local[i]) for i in range(3)
+                ],
+                "cylinder_axis": _normalize_list(info.get("cylinder_axis", tangent_u)),
+                "cylinder_radius": float(info["cylinder_radius"]),
+                "cylinder_angle_min": float(info.get("cylinder_angle_min", -0.25)),
+                "cylinder_angle_max": float(info.get("cylinder_angle_max", 0.25)),
+            }
+        )
     return meta
 
 
@@ -164,13 +183,147 @@ def surface_extents(env):
     return float(meta.get("extent_u", meta.get("board_w", 2.5))), float(meta.get("extent_v", meta.get("board_h", 1.5)))
 
 
+def surface_mode(env):
+    return str(get_surface_metadata(env).get("surface_mode", "plane"))
+
+
+def _expand_axis(axis, reference):
+    shape = [1] * (reference.ndim - 1) + [3]
+    return axis.reshape(shape)
+
+
+def surface_properties_at(env, pos):
+    """Return closest point, spray normal, tangent frame, coordinates and curvature.
+
+    ``pos`` may be ``[N, 3]`` or an arbitrary ``[..., 3]`` tensor. Curvatures
+    are magnitudes in 1/m; the cylinder uses ``k_u=0`` and ``k_v=1/R``.
+    """
+    if surface_mode(env) != "cylinder":
+        center = surface_center(env)
+        normal = surface_normal(env)
+        u_axis, v_axis = surface_frame(env)
+        center_b = _expand_axis(center, pos)
+        normal_b = _expand_axis(normal, pos)
+        u_b = _expand_axis(u_axis, pos).expand_as(pos)
+        v_b = _expand_axis(v_axis, pos).expand_as(pos)
+        signed = torch.sum((center_b - pos) * normal_b, dim=-1)
+        closest = pos + signed.unsqueeze(-1) * normal_b
+        rel = closest - center_b
+        coord_u = torch.sum(rel * u_b, dim=-1)
+        coord_v = torch.sum(rel * v_b, dim=-1)
+        curvature = torch.zeros((*pos.shape[:-1], 2), device=pos.device, dtype=pos.dtype)
+        return closest, normal_b.expand_as(pos), u_b, v_b, coord_u, coord_v, signed, curvature
+
+    meta = get_surface_metadata(env)
+    axis_point = _tensor(meta["cylinder_axis_point"], env.device).to(dtype=pos.dtype)
+    axis = _tensor(meta["cylinder_axis"], env.device).to(dtype=pos.dtype)
+    axis = axis / (torch.linalg.norm(axis) + 1e-8)
+    center_normal = surface_normal(env).to(dtype=pos.dtype)
+    outward_ref = -center_normal
+    tangent_v_ref = _tensor(meta["tangent_v"], env.device).to(dtype=pos.dtype)
+    tangent_v_ref = tangent_v_ref / (torch.linalg.norm(tangent_v_ref) + 1e-8)
+    radius = float(meta["cylinder_radius"])
+
+    axis_b = _expand_axis(axis, pos)
+    point_b = _expand_axis(axis_point, pos)
+    rel = pos - point_b
+    coord_u = torch.sum(rel * axis_b, dim=-1)
+    radial = rel - coord_u.unsqueeze(-1) * axis_b
+    radial_norm = torch.linalg.norm(radial, dim=-1, keepdim=True)
+    outward_b = _expand_axis(outward_ref, pos).expand_as(pos)
+    outward = torch.where(radial_norm > 1e-8, radial / torch.clamp(radial_norm, min=1e-8), outward_b)
+    normal = -outward
+    closest = point_b + coord_u.unsqueeze(-1) * axis_b + radius * outward
+    signed = radial_norm.squeeze(-1) - radius
+
+    tangent_v = torch.cross(outward, axis_b.expand_as(pos), dim=-1)
+    tangent_v = tangent_v / (torch.linalg.norm(tangent_v, dim=-1, keepdim=True) + 1e-8)
+    sin_theta = torch.sum(outward * _expand_axis(tangent_v_ref, pos), dim=-1)
+    cos_theta = torch.sum(outward * _expand_axis(outward_ref, pos), dim=-1)
+    coord_v = radius * torch.atan2(sin_theta, cos_theta)
+    curvature = torch.zeros((*pos.shape[:-1], 2), device=pos.device, dtype=pos.dtype)
+    curvature[..., 1] = 1.0 / radius
+    return closest, normal, axis_b.expand_as(pos), tangent_v, coord_u, coord_v, signed, curvature
+
+
+def surface_normal_at(env, pos):
+    return surface_properties_at(env, pos)[1]
+
+
+def surface_frame_at(env, pos):
+    props = surface_properties_at(env, pos)
+    return props[2], props[3]
+
+
+def surface_curvatures_at(env, pos):
+    return surface_properties_at(env, pos)[-1]
+
+
+def surface_coordinates_at(env, pos):
+    props = surface_properties_at(env, pos)
+    return props[4], props[5]
+
+
+def boundary_distance_at(env, pos):
+    coord_u, coord_v = surface_coordinates_at(env, pos)
+    extent_u, extent_v = surface_extents(env)
+    return torch.minimum(extent_u * 0.5 - torch.abs(coord_u), extent_v * 0.5 - torch.abs(coord_v))
+
+
+def surface_point_from_uv(env, coord_u, coord_v):
+    """Map paint-grid coordinates to points on the configured surface."""
+    coord_u = torch.as_tensor(coord_u, device=env.device, dtype=torch.float32)
+    coord_v = torch.as_tensor(coord_v, device=env.device, dtype=torch.float32)
+    coord_u, coord_v = torch.broadcast_tensors(coord_u, coord_v)
+    if surface_mode(env) != "cylinder":
+        center = surface_center(env)
+        u_axis, v_axis = surface_frame(env)
+        return center + coord_u.unsqueeze(-1) * u_axis + coord_v.unsqueeze(-1) * v_axis
+
+    meta = get_surface_metadata(env)
+    axis_point = _tensor(meta["cylinder_axis_point"], env.device)
+    axis = _tensor(meta["cylinder_axis"], env.device)
+    axis = axis / (torch.linalg.norm(axis) + 1e-8)
+    outward_ref = -surface_normal(env)
+    tangent_v_ref = _tensor(meta["tangent_v"], env.device)
+    tangent_v_ref = tangent_v_ref / (torch.linalg.norm(tangent_v_ref) + 1e-8)
+    radius = float(meta["cylinder_radius"])
+    theta = coord_v / radius
+    outward = torch.cos(theta).unsqueeze(-1) * outward_ref + torch.sin(theta).unsqueeze(-1) * tangent_v_ref
+    return axis_point + coord_u.unsqueeze(-1) * axis + radius * outward
+
+
 def signed_distance_to_surface(env, pos):
-    center = surface_center(env).unsqueeze(0)
-    normal = surface_normal(env).unsqueeze(0)
-    return torch.sum((center - pos) * normal, dim=1)
+    return surface_properties_at(env, pos)[6]
 
 
 def project_ray_to_surface(env, origin, direction, min_denom=1e-4):
+    if surface_mode(env) == "cylinder":
+        meta = get_surface_metadata(env)
+        axis_point = _tensor(meta["cylinder_axis_point"], env.device)
+        axis = _tensor(meta["cylinder_axis"], env.device)
+        axis = axis / (torch.linalg.norm(axis) + 1e-8)
+        radius = float(meta["cylinder_radius"])
+        rel = origin - axis_point.unsqueeze(0)
+        rel_perp = rel - torch.sum(rel * axis.unsqueeze(0), dim=1, keepdim=True) * axis.unsqueeze(0)
+        dir_perp = direction - torch.sum(direction * axis.unsqueeze(0), dim=1, keepdim=True) * axis.unsqueeze(0)
+        qa = torch.sum(dir_perp.square(), dim=1)
+        qb = 2.0 * torch.sum(rel_perp * dir_perp, dim=1)
+        qc = torch.sum(rel_perp.square(), dim=1) - radius * radius
+        discriminant = qb.square() - 4.0 * qa * qc
+        sqrt_disc = torch.sqrt(torch.clamp(discriminant, min=0.0))
+        denom_q = torch.clamp(2.0 * qa, min=1e-8)
+        t_near = (-qb - sqrt_disc) / denom_q
+        t_far = (-qb + sqrt_disc) / denom_q
+        t = torch.where(t_near > 1e-5, t_near, t_far)
+        valid_hit = (qa > 1e-8) & (discriminant >= 0.0) & (t > 1e-5)
+        t = torch.where(valid_hit, t, torch.full_like(t, -1.0))
+        hit = origin + t.unsqueeze(1) * direction
+        props = surface_properties_at(env, hit)
+        hit_u, hit_v = props[4], props[5]
+        denom = torch.sum(direction * props[1], dim=1)
+        return t, hit, hit_u, hit_v, denom
+
     center = surface_center(env)
     normal = surface_normal(env)
     u_axis, v_axis = surface_frame(env)

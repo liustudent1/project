@@ -15,9 +15,12 @@ NOMINAL_STANDOFF = 0.35
 
 
 def _expert_step(env: ManagerBasedRLEnv, length: int, step_shift: int = 0) -> torch.Tensor:
-    step = env.episode_length_buf + step_shift
-    if hasattr(env, "traj_offset_buf"):
-        step = step + env.traj_offset_buf
+    if hasattr(env, "trajectory_progress_buf") and os.environ.get("PAINTING_ENABLE_PHASE_TRACKING", "0") == "1":
+        step = env.trajectory_progress_buf + step_shift
+    else:
+        step = env.episode_length_buf + step_shift
+        if hasattr(env, "traj_offset_buf"):
+            step = step + env.traj_offset_buf
     return step.clamp(0, length - 1).long()
 
 
@@ -133,6 +136,52 @@ def radar_depth_and_normal(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg) -
     pos_info = torch.stack([u_offset, v_offset, dist_to_board], dim=1)  # [N, 3]
 
     return torch.cat([clamped_dist, pos_info], dim=-1)  # 25+3=28
+
+
+def surface_geometry_state(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg) -> torch.Tensor:
+    """Nine-dimensional local geometry state for plane-to-curve transfer.
+
+    Layout: local spray normal (3), principal curvature magnitudes (2),
+    future normal change per metre (1), normalized boundary distance (1),
+    normalized target speed (1), and region code (plane=0/cylinder=1) (1).
+    """
+    ray_caster = env.scene.sensors[sensor_cfg.name]
+    nozzle_pos, _ = nozzle_tcp_from_sensor_data(ray_caster.data, env.scene.env_origins)
+    props = surface_metadata.surface_properties_at(env, nozzle_pos)
+    local_normal = props[1]
+    curvatures = props[-1]
+    extent_u, extent_v = surface_metadata.surface_extents(env)
+    boundary_scale = max(0.5 * min(extent_u, extent_v), 1e-4)
+    boundary = torch.clamp(surface_metadata.boundary_distance_at(env, nozzle_pos) / boundary_scale, -1.0, 1.0)
+
+    normal_change_rate = torch.zeros(env.num_envs, device=env.device)
+    target_speed = torch.full((env.num_envs,), 0.35, device=env.device)
+    if hasattr(env, "expert_positions") and hasattr(env, "expert_normals") and env.expert_normals is not None:
+        length = env.expert_positions.shape[0]
+        now = _expert_step(env, length)
+        ahead = _expert_step(env, length, step_shift=5)
+        ds = torch.linalg.norm(env.expert_positions[ahead] - env.expert_positions[now], dim=1)
+        dn = torch.linalg.norm(env.expert_normals[ahead] - env.expert_normals[now], dim=1)
+        normal_change_rate = dn / torch.clamp(ds, min=1e-3)
+        if hasattr(env, "expert_target_speed"):
+            target_speed = env.expert_target_speed[ahead].to(env.device)
+
+    region_code = torch.full(
+        (env.num_envs,),
+        1.0 if surface_metadata.surface_mode(env) == "cylinder" else 0.0,
+        device=env.device,
+    )
+    return torch.cat(
+        [
+            local_normal,
+            curvatures,
+            normal_change_rate.unsqueeze(1),
+            boundary.unsqueeze(1),
+            (target_speed / 0.35).unsqueeze(1),
+            region_code.unsqueeze(1),
+        ],
+        dim=1,
+    )
 
 
 def look_ahead_path(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torch.Tensor:

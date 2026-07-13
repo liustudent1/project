@@ -1,4 +1,5 @@
 import os
+import math
 
 import torch
 from isaaclab.managers import SceneEntityCfg
@@ -15,7 +16,7 @@ BOARD_W = 2.5
 BOARD_H = 1.5
 STANDOFF = 0.35
 GRID_RES = 40
-SPRAY_CONE_HALF_ANGLE_DEG = 12.0
+SPRAY_CONE_HALF_ANGLE_DEG = float(os.environ.get("SPRAY_CONE_HALF_ANGLE_DEG", "12.0"))
 TARGET_PAINT_THICKNESS = 1.0
 OVERPAINT_START = 0.85
 PAINT_DEPOSIT_RATE = float(os.environ.get("PAINT_DEPOSIT_RATE", "0.075"))
@@ -24,8 +25,16 @@ PAINT_DEPOSIT_RATE_MAX = float(os.environ.get("PAINT_DEPOSIT_RATE_MAX", str(PAIN
 SPRAY_PROFILE_SIGMA_FACTOR = float(os.environ.get("SPRAY_PROFILE_SIGMA_FACTOR", "0.0"))
 TOOL_FORWARD_AXIS = torch.tensor([1.0, 0.0, 0.0])  # 喷枪物理前向轴 +X
 ACTION_SCALE = 0.02
-MIN_EFFECTIVE_ALIGNMENT_COS = 0.985  # about 10 deg from the surface normal
-GOOD_ALIGNMENT_COS = 0.992  # about 7 deg from the surface normal
+EDGE_LOW_REWARD_BAND_FRACTION = float(os.environ.get("PAINTING_EDGE_LOW_REWARD_BAND_FRACTION", "0.5"))
+EDGE_REWARD_SCALE = float(os.environ.get("PAINTING_EDGE_REWARD_SCALE", "1.0"))
+FORBIDDEN_OVERSPRAY_PENALTY = float(os.environ.get("PAINTING_FORBIDDEN_OVERSPRAY_PENALTY", "0.0"))
+REQUIRE_CONTAINED_FOOTPRINT = os.environ.get("PAINTING_REQUIRE_CONTAINED_FOOTPRINT", "0") == "1"
+FOOTPRINT_CONTAINMENT_MARGIN = float(os.environ.get("PAINTING_FOOTPRINT_CONTAINMENT_MARGIN", "0.0"))
+SPEED_COMPENSATED_DEPOSIT = os.environ.get("PAINTING_SPEED_COMPENSATED_DEPOSIT", "0") == "1"
+MIN_EFFECTIVE_ALIGNMENT_DEG = float(os.environ.get("PAINTING_MIN_EFFECTIVE_ALIGNMENT_DEG", "10.0"))
+GOOD_ALIGNMENT_DEG = float(os.environ.get("PAINTING_GOOD_ALIGNMENT_DEG", "7.0"))
+MIN_EFFECTIVE_ALIGNMENT_COS = math.cos(math.radians(MIN_EFFECTIVE_ALIGNMENT_DEG))
+GOOD_ALIGNMENT_COS = math.cos(math.radians(GOOD_ALIGNMENT_DEG))
 MIN_EFFECTIVE_STANDOFF = 0.28
 MAX_EFFECTIVE_STANDOFF = 0.70
 MIN_GOOD_STANDOFF = 0.30
@@ -108,7 +117,9 @@ def _spray_direction_from_sensor(env, sensor_cfg):
 def _spray_alignment_cos(env, sensor_cfg):
     """Cosine between nozzle +X spray direction and desired surface spray normal."""
     spray_dir = _spray_direction_from_sensor(env, sensor_cfg)
-    target = _board_normal(env).unsqueeze(0)
+    pos, _, _, _ = get_state(env, sensor_cfg)
+    _, hit, _, _, _ = surface_metadata.project_ray_to_surface(env, pos, spray_dir)
+    target = surface_metadata.surface_normal_at(env, hit)
     return torch.sum(spray_dir * target, dim=1), spray_dir
 
 
@@ -148,6 +159,12 @@ def _spray_validity(
     v_max = bH / 2 + margin
     bounded = (hit_u >= u_min) & (hit_u <= u_max) & (hit_v >= v_min) & (hit_v <= v_max)
     align_cos, _ = _spray_alignment_cos(env, sensor_cfg)
+    distance_to_edge = torch.minimum(bW / 2 - torch.abs(hit_u), bH / 2 - torch.abs(hit_v))
+    footprint_contained = distance_to_edge >= (radius + FOOTPRINT_CONTAINMENT_MARGIN)
+    env.spray_footprint_outside = distance_to_edge < radius
+    env.spray_footprint_contained = footprint_contained
+    if REQUIRE_CONTAINED_FOOTPRINT:
+        bounded = bounded & footprint_contained
     valid = valid & bounded & (t > min_standoff) & (t < max_standoff) & (align_cos > min_alignment_cos)
     return t, hit_u, hit_v, valid
 
@@ -198,9 +215,12 @@ def _quat_rotate(q, v):
 
 
 def _expert_step(env, length: int, step_shift: int = 0):
-    step = env.episode_length_buf - 1 + step_shift
-    if hasattr(env, "traj_offset_buf"):
-        step = step + env.traj_offset_buf
+    if hasattr(env, "trajectory_progress_buf") and os.environ.get("PAINTING_ENABLE_PHASE_TRACKING", "0") == "1":
+        step = env.trajectory_progress_buf + step_shift
+    else:
+        step = env.episode_length_buf - 1 + step_shift
+        if hasattr(env, "traj_offset_buf"):
+            step = step + env.traj_offset_buf
     return step.clamp(0, length - 1).long()
 
 
@@ -342,10 +362,23 @@ def reward_expert_action_imitation(env: ManagerBasedRLEnv,
         desired[:, 5] = torch.where(desired_on, torch.ones(env.num_envs, device=env.device), -torch.ones(env.num_envs, device=env.device))
 
     action = torch.clamp(env.policy_actions, min=-1.5, max=1.5)
-    joint_score = torch.exp(-torch.mean((action[:, :5] - desired[:, :5]).square(), dim=1))
-    spray_score = torch.exp(-2.0 * (action[:, 5] - desired[:, 5]).square())
+    rotary_weight = float(os.environ.get("PAINTING_EXPERT_ROTARY_ACTION_WEIGHT", "2.0"))
+    spray_weight = float(os.environ.get("PAINTING_EXPERT_SPRAY_ACTION_WEIGHT", "3.0"))
+    error_penalty = float(os.environ.get("PAINTING_EXPERT_ACTION_ERROR_PENALTY", "0.35"))
+    action_weights = torch.tensor(
+        [1.0, 1.0, 1.0, rotary_weight, rotary_weight, spray_weight],
+        device=env.device,
+        dtype=action.dtype,
+    )
+    action_error = (action - desired).square() * action_weights.unsqueeze(0)
+    joint_error = torch.mean(action_error[:, :5], dim=1)
+    spray_error = action_error[:, 5]
+    joint_score = torch.exp(-joint_error)
+    spray_score = torch.exp(-spray_error)
     late_weight = 1.0 + 0.5 * _episode_progress(env, env.trajectory_length)
-    return torch.nan_to_num((0.75 * joint_score + 0.25 * spray_score) * late_weight, nan=0.0)
+    penalty = error_penalty * torch.sqrt(torch.mean(action_error, dim=1) + 1e-8)
+    score = (0.70 * joint_score + 0.30 * spray_score) * late_weight - penalty
+    return torch.nan_to_num(torch.clamp(score, min=-2.0, max=1.8), nan=0.0)
 
 
 def reward_process_execution(env: ManagerBasedRLEnv,
@@ -406,6 +439,17 @@ def reward_paint_coverage(env: ManagerBasedRLEnv,
         env.paint_grid = torch.zeros((env.num_envs, RES, RES), device=env.device)
 
     pos, spray_dir, standoff, hit_u, hit_v, radius, footprint_valid = _project_spray_to_board(env, sensor_cfg)
+    if not hasattr(env, "_previous_paint_nozzle_pos"):
+        env._previous_paint_nozzle_pos = pos.detach().clone()
+        env._paint_speed_initialized = torch.zeros(env.num_envs, dtype=torch.bool, device=env.device)
+    actual_step_distance = torch.linalg.norm(pos - env._previous_paint_nozzle_pos, dim=1)
+    actual_step_distance = torch.where(
+        env._paint_speed_initialized,
+        actual_step_distance,
+        torch.full_like(actual_step_distance, 0.0135),
+    )
+    env._previous_paint_nozzle_pos = pos.detach().clone()
+    env._paint_speed_initialized[:] = True
     command_on, effective_on, spray_valid, _, _, _ = _effective_spray_state(
         env,
         sensor_cfg,
@@ -419,7 +463,10 @@ def reward_paint_coverage(env: ManagerBasedRLEnv,
     safe_standoff = (standoff > MIN_GOOD_STANDOFF) & (standoff < MAX_GOOD_STANDOFF)
     on_path = pos_error < 0.22
     aligned = align_cos > GOOD_ALIGNMENT_COS
+    distance_to_edge = torch.minimum(bW / 2 - torch.abs(hit_u), bH / 2 - torch.abs(hit_v))
+    footprint_outside = distance_to_edge < radius
     reward -= (command_on & (~spray_valid)).float() * 1.0
+    reward -= (command_on & footprint_outside).float() * FORBIDDEN_OVERSPRAY_PENALTY
     reward_active = effective_on & footprint_valid & desired_on & safe_standoff & on_path & aligned
     reward -= (command_on & (standoff <= MIN_EFFECTIVE_STANDOFF)).float() * (
         8.0 + torch.relu(MIN_EFFECTIVE_STANDOFF - standoff) * 80.0
@@ -457,7 +504,29 @@ def reward_paint_coverage(env: ManagerBasedRLEnv,
     )
     gaussian_profile = raw_gaussian / torch.clamp(disk_mean, min=1e-4)
     profile = torch.where(sigma_factor > 0.0, gaussian_profile, flat_profile)
+    edge_band = torch.clamp(r * EDGE_LOW_REWARD_BAND_FRACTION, min=0.0)
+    grid_edge_distance = torch.minimum(X_MAX - torch.abs(grid_u), Z_MAX - torch.abs(grid_v)).unsqueeze(0)
+    edge_weight = torch.where(
+        grid_edge_distance < edge_band,
+        torch.full_like(profile, max(0.0, min(1.0, EDGE_REWARD_SCALE))),
+        torch.ones_like(profile),
+    )
     deposit_rate = paint_deposit_rate(env)[act_idx].view(-1, 1, 1)
+    if SPEED_COMPENSATED_DEPOSIT:
+        reference_step_distance = torch.full_like(actual_step_distance[act_idx], 0.0135)
+        if hasattr(env, "expert_positions"):
+            n_expert = env.expert_positions.shape[0]
+            phase_now = _expert_step(env, n_expert)
+            phase_prev = torch.clamp(phase_now - 1, min=0)
+            reference_step_distance = torch.linalg.norm(
+                env.expert_positions[phase_now] - env.expert_positions[phase_prev], dim=1
+            )[act_idx]
+        speed_scale = torch.clamp(
+            actual_step_distance[act_idx] / torch.clamp(reference_step_distance, min=0.003),
+            min=0.0,
+            max=1.25,
+        ).view(-1, 1, 1)
+        deposit_rate = deposit_rate * speed_scale
     deposit = profile * quality.view(-1, 1, 1) * deposit_rate
 
     old_thick = env.paint_grid[act_idx]
@@ -471,7 +540,7 @@ def reward_paint_coverage(env: ManagerBasedRLEnv,
         tail = _tail_phase(env, env.expert_positions.shape[0])
     tail_act = tail[act_idx]
     local_reward = (
-        (fresh_gain * plan_quality).sum(dim=(1, 2)) * 5.0
+        (fresh_gain * plan_quality * edge_weight).sum(dim=(1, 2)) * 5.0
         - (overpaint * plan_quality).sum(dim=(1, 2)) * (0.42 + 0.26 * tail_act)
         - (hotspot * plan_quality).sum(dim=(1, 2)) * (0.18 + 0.16 * tail_act)
         - repaint_ratio * reward_active[act_idx].float() * (3.0 + 3.0 * tail_act)
@@ -594,6 +663,50 @@ def reward_standoff(env: ManagerBasedRLEnv,
 
     behind = torch.clamp(-dist, 0.0) * 2.0
     return torch.nan_to_num(rew - hot_wall - danger_wall - behind, nan=-400.0)
+
+
+def reward_tcp_speed_tracking(env: ManagerBasedRLEnv,
+                              sensor_cfg: SceneEntityCfg) -> torch.Tensor:
+    """Encourage spray-on motion to keep the planned surface speed.
+
+    Curve transfer can otherwise discover a local optimum: keep the gun valid,
+    move very slowly, and accumulate film on a short strip. This term uses the
+    expert target speed when available and only evaluates planned spray-on
+    phases, so it does not punish entry/exit or turn-off moves.
+    """
+    if not hasattr(env, "expert_positions"):
+        return torch.zeros(env.num_envs, device=env.device)
+
+    rc = env.scene.sensors[sensor_cfg.name]
+    pos, _ = nozzle_tcp_from_sensor_data(rc.data, env.scene.env_origins)
+    if not hasattr(env, "_tcp_speed_reward_prev_nozzle_pos"):
+        env._tcp_speed_reward_prev_nozzle_pos = pos.detach().clone()
+        env._tcp_speed_reward_initialized = torch.zeros(env.num_envs, dtype=torch.bool, device=env.device)
+        return torch.zeros(env.num_envs, device=env.device)
+
+    actual_speed = torch.linalg.norm(pos - env._tcp_speed_reward_prev_nozzle_pos, dim=1) / 0.02
+    actual_speed = torch.where(
+        env._tcp_speed_reward_initialized,
+        actual_speed,
+        torch.zeros_like(actual_speed),
+    )
+    env._tcp_speed_reward_prev_nozzle_pos = pos.detach().clone()
+    env._tcp_speed_reward_initialized[:] = True
+
+    desired_on, near_path, pos_error = _planned_path_state(env, pos, sensor_cfg)
+    target_speed = torch.full((env.num_envs,), 0.35, device=env.device)
+    if hasattr(env, "expert_target_speed"):
+        step = _expert_step(env, env.expert_target_speed.shape[0])
+        target_speed = env.expert_target_speed[step].to(env.device)
+    target_speed = torch.clamp(target_speed, min=0.05)
+
+    relative_error = torch.abs(actual_speed - target_speed) / target_speed
+    score = torch.exp(-relative_error.square() / (2.0 * 0.35 ** 2))
+    slow_penalty = torch.relu(0.55 * target_speed - actual_speed) / target_speed
+    fast_penalty = 0.4 * torch.relu(actual_speed - 1.65 * target_speed) / target_speed
+    on_path = pos_error < 0.22
+    active = desired_on & on_path
+    return torch.nan_to_num(active.float() * near_path * (score - slow_penalty - fast_penalty), nan=0.0)
 
 
 # ======================================================================

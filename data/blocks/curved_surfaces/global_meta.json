@@ -1,0 +1,10 @@
+{
+  "part_name": "curved_surfaces",
+  "description": "Low-curvature parametric surface curriculum.",
+  "sub_blocks": [
+    {
+      "sub_dir": "cylinder_r3_mid_rows13_singlepass_turn_on_umin0_edgeon_v1",
+      "type": "low_curvature_cylinder"
+    }
+  ]
+}

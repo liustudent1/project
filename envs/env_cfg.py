@@ -1,5 +1,6 @@
 # Isaac Lab 核心环境与场景依赖
 import json
+import math
 import os
 from pathlib import Path
 
@@ -121,6 +122,11 @@ class PaintingObservationsCfg:
             func=custom_observations.look_ahead_path,
             params={"asset_cfg": SceneEntityCfg("robot")}
         )
+        if os.environ.get("PAINTING_ENABLE_SURFACE_GEOMETRY_OBS", "0") == "1":
+            surface_geometry = ObsTerm(
+                func=custom_observations.surface_geometry_state,
+                params={"sensor_cfg": SceneEntityCfg("spray_gun_sensor")},
+            )
         previous_action = ObsTerm(func=last_action)
 
         def __post_init__(self):
@@ -157,7 +163,7 @@ class PaintingRewardsCfg:
     )
     expert_action_imitation = RewardTerm(
         func=custom_rewards.reward_expert_action_imitation,
-        weight=1200.0,
+        weight=float(os.environ.get("PAINTING_EXPERT_ACTION_WEIGHT", "1200.0")),
         params={"asset_cfg": SceneEntityCfg("robot")},
     )
     # -----------------------------------------
@@ -191,7 +197,12 @@ class PaintingRewardsCfg:
     # -----------------------------------------
     spray_alignment = RewardTerm(
         func=custom_rewards.reward_spray_alignment,
-        weight=250.0,
+        weight=float(os.environ.get("PAINTING_SPRAY_ALIGNMENT_WEIGHT", "250.0")),
+        params={"sensor_cfg": SceneEntityCfg("spray_gun_sensor")},
+    )
+    tcp_speed_tracking = RewardTerm(
+        func=custom_rewards.reward_tcp_speed_tracking,
+        weight=float(os.environ.get("PAINTING_TCP_SPEED_WEIGHT", "0.0")),
         params={"sensor_cfg": SceneEntityCfg("spray_gun_sensor")},
     )
     film_uniformity = RewardTerm(
@@ -411,17 +422,20 @@ class PaintingTerminationsCfg:
             "min_clearance": 0.08,
         },
     )
-    invalid_spray = DoneTerm(
-        func=custom_events.invalid_spray_detected,
-        params={
-            "sensor_cfg": SceneEntityCfg("spray_gun_sensor"),
-            "margin": 0.10,
-            "min_standoff": 0.28,
-            "max_standoff": 0.70,
-            "min_alignment_cos": 0.985,
-            "grace_steps": 18,
-        },
-    )
+    if os.environ.get("PAINTING_DISABLE_INVALID_SPRAY_TERMINATION", "0") != "1":
+        invalid_spray = DoneTerm(
+            func=custom_events.invalid_spray_detected,
+            params={
+                "sensor_cfg": SceneEntityCfg("spray_gun_sensor"),
+                "margin": 0.10,
+                "min_standoff": 0.28,
+                "max_standoff": 0.70,
+                "min_alignment_cos": math.cos(
+                    math.radians(float(os.environ.get("PAINTING_INVALID_SPRAY_TERMINATION_ALIGNMENT_DEG", "10.0")))
+                ),
+                "grace_steps": int(os.environ.get("PAINTING_INVALID_SPRAY_GRACE_STEPS", "18")),
+            },
+        )
 
 
 @configclass

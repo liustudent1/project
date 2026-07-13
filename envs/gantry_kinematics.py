@@ -185,16 +185,14 @@ def normal_to_rotary_joints(
     target_normal: torch.Tensor,
     kin: GantryKinematics = DEFAULT_KINEMATICS,
     preferred_tool_y: torch.Tensor | None = None,
-    vertical_yaw_threshold: float = 0.985,
+    vertical_yaw_threshold: float = 0.99995,
 ) -> torch.Tensor:
     """Map desired spray direction to rotate1/rotate2 for a local +X nozzle.
 
-    With only two rotary joints, yaw is normally fixed by the horizontal
-    component of the desired spray normal. Near a vertical spray direction,
-    however, yaw is almost singular: many rotate1 values keep local +X aligned
-    with the surface normal. In that case we can choose yaw to place the tool
-    local +Y axis along the raster sweep direction, leaving the remaining pitch
-    adjustment in a more useful plane for edge-to-edge spraying.
+    With only two rotary joints, yaw is fixed by the horizontal component of
+    the desired spray normal. Only for an almost exactly vertical normal is yaw
+    truly singular; in that narrow case we can choose yaw to place tool local
+    +Y along the raster sweep direction without changing local +X alignment.
     """
     normal = normalize_rows(target_normal)
     yaw = torch.atan2(normal[:, 1], normal[:, 0])
@@ -204,7 +202,12 @@ def normal_to_rotary_joints(
         pref = normalize_rows(preferred_tool_y.to(device=normal.device, dtype=normal.dtype))
         pref_xy_norm = torch.linalg.norm(pref[:, :2], dim=1)
         preferred_yaw = torch.atan2(-pref[:, 0], pref[:, 1])
-        near_vertical = (torch.abs(normal[:, 2]) > vertical_yaw_threshold) & (pref_xy_norm > 1e-4)
+        normal_xy_norm = torch.linalg.norm(normal[:, :2], dim=1)
+        near_vertical = (
+            (torch.abs(normal[:, 2]) > vertical_yaw_threshold)
+            & (normal_xy_norm < 1e-4)
+            & (pref_xy_norm > 1e-4)
+        )
         yaw = torch.where(near_vertical, preferred_yaw, yaw)
 
     rotate1 = kin.rotate1_sign * yaw
