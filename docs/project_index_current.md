@@ -6,6 +6,14 @@
 
 项目已从大平面稳定策略进入曲面课程迁移阶段。当前主线不是继续盲目 PPO，而是先确认几何专家课程上限，再用 BC warmup 让 policy-only 复现专家轨迹，最后只在接近达标时做短 PPO polish。
 
+最高优先级研究基线：
+
+```text
+docs/project_research_baseline_20260713.md
+```
+
+后续代码、实验、论文、奖励函数和点云规划讨论均以该基线为准。项目不再回到“让 PPO 从零学习全部喷涂规划”的方向。
+
 当前研究重点：
 
 - 平面保护模型保持不变：`logs/shape_03_large_phase_speed_final_v1/model_1511.pt`
@@ -81,6 +89,7 @@ scripts/
 ```text
 docs/
   project_index_current.md
+  project_research_baseline_20260713.md
   project_status_20260713_r3_mid_curvature_report.md
   curve_surface_research_flow_20260630.md
   project_status_20260701_curve_bc_report.md
