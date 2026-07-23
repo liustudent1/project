@@ -42,7 +42,7 @@ from envs.gantry_kinematics import (
     DEFAULT_KINEMATICS,
     joint_positions_to_nozzle_position,
     normal_to_rotary_joints,
-    nozzle_tcp_from_sensor_data,
+    spray_tcp_from_sensor_data,
 )
 from isaaclab.envs import ManagerBasedRLEnv
 
@@ -126,7 +126,7 @@ def main():
 
             sensor = env.scene.sensors["spray_gun_sensor"]
             frame6_pos = (sensor.data.pos_w - env.scene.env_origins)[0]
-            nozzle_pos, _ = nozzle_tcp_from_sensor_data(sensor.data, env.scene.env_origins)
+            nozzle_pos, _ = spray_tcp_from_sensor_data(sensor.data, env.scene.env_origins)
             pos = nozzle_pos[0]
             quat = sensor.data.quat_w
             forward = quat_rotate(quat, torch.tensor([1.0, 0.0, 0.0], device=env.device))[0]

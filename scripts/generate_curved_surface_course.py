@@ -58,8 +58,10 @@ def parse_args():
                         help="Per-row scan timing. smoothstep_edge_slow slows near row endpoints without adding repeat passes.")
     parser.add_argument("--entry_hold_steps", type=int, default=40)
     parser.add_argument("--turn_steps", type=int, default=14)
-    parser.add_argument("--turn_spray_mode", choices=("off", "edge_on"), default="off",
-                        help="Row-to-row turnaround spray mode. edge_on keeps a continuous serpentine pass on the side edge.")
+    parser.add_argument("--turn_spray_mode", choices=("off", "edge_on", "edge_pulse"), default="off",
+                        help="Row-to-row spray mode. edge_pulse sprays only the middle of each side-edge turn.")
+    parser.add_argument("--turn_spray_fraction", type=float, default=0.5,
+                        help="Fraction of centered turn steps sprayed when --turn_spray_mode=edge_pulse.")
     parser.add_argument("--edge_pass_repeats", type=int, default=0,
                         help="Optional extra spray-on passes along selected boundary scan lines.")
     parser.add_argument("--edge_pass_axes", choices=("v", "u", "both"), default="v",
@@ -133,6 +135,8 @@ def parse_edge_pass_sides(sides_text: str, axes: str) -> set[str]:
 def build_course(args):
     if args.rows < 2:
         raise ValueError("--rows must be at least 2")
+    if not 0.0 <= args.turn_spray_fraction <= 1.0:
+        raise ValueError("--turn_spray_fraction must be in [0, 1].")
     if args.edge_pass_repeats < 0:
         raise ValueError("--edge_pass_repeats must be non-negative.")
     if args.edge_pass_speed_scale <= 0.0:
@@ -211,7 +215,12 @@ def build_course(args):
         positions.append(nozzle_world)
         normals.append(normal)
         surface_points.append(surf_world)
-        spray_mask.append(torch.full((u_values.numel(),), bool(spray_on), dtype=torch.bool))
+        if torch.is_tensor(spray_on):
+            if spray_on.ndim != 1 or spray_on.numel() != u_values.numel():
+                raise ValueError("Per-step spray mask must match the segment length.")
+            spray_mask.append(spray_on.to(dtype=torch.bool).clone())
+        else:
+            spray_mask.append(torch.full((u_values.numel(),), bool(spray_on), dtype=torch.bool))
         boundary_distance.append(
             torch.minimum(0.5 * args.extent_u - torch.abs(u_values), 0.5 * args.extent_v - torch.abs(v_values))
         )
@@ -235,10 +244,21 @@ def build_course(args):
             True,
         )
         if row + 1 < args.rows:
+            if args.turn_spray_mode == "edge_on":
+                turn_spray = True
+            elif args.turn_spray_mode == "edge_pulse":
+                turn_spray = torch.zeros(args.turn_steps, dtype=torch.bool)
+                spray_steps = int(round(args.turn_steps * args.turn_spray_fraction))
+                if spray_steps > 0:
+                    spray_steps = min(args.turn_steps, spray_steps)
+                    spray_start = (args.turn_steps - spray_steps) // 2
+                    turn_spray[spray_start:spray_start + spray_steps] = True
+            else:
+                turn_spray = False
             append_segment(
                 torch.full((args.turn_steps,), end_u),
                 torch.linspace(float(v_rows[row]), float(v_rows[row + 1]), args.turn_steps),
-                args.turn_spray_mode == "edge_on",
+                turn_spray,
             )
 
     bottom_v = float(v_rows[0])
@@ -340,6 +360,7 @@ def build_course(args):
         "target_spray_speed": float(args.target_spray_speed) if args.target_spray_speed is not None else None,
         "line_profile": args.line_profile,
         "turn_spray_mode": args.turn_spray_mode,
+        "turn_spray_fraction": float(args.turn_spray_fraction),
         "row_spacing_arc": float((args.extent_v - v_min_clearance - v_max_clearance) / (args.rows - 1)),
         "margin": float(args.margin),
         "effective_margin": float(effective_margin),
@@ -504,6 +525,7 @@ def main():
             "spray_cone_half_angle_deg": args.spray_cone_half_angle_deg,
             "line_profile": args.line_profile,
             "turn_spray_mode": args.turn_spray_mode,
+            "turn_spray_fraction": args.turn_spray_fraction,
             "edge_pass_repeats": args.edge_pass_repeats,
             "edge_pass_axes": args.edge_pass_axes,
             "edge_pass_sides": args.edge_pass_sides,

@@ -1,0 +1,9 @@
+{
+  "regions": {
+    "region_001": {
+      "manifest_hash": "94bf7068826a7ec5af6ec7fa947e786df56b6c76a5a629b61031a679f91cca81",
+      "path": "regions/region_001"
+    }
+  },
+  "schema_version": 1
+}

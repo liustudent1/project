@@ -26,17 +26,26 @@ from isaaclab.envs.mdp import last_action
 from envs.custom_actions import Spatial6DOFActionCfg
 from envs import custom_observations, custom_rewards, custom_events
 from envs.surface_metadata import DEFAULT_DYNAMIC_WORKPIECE_POS, surface_metadata_from_block_info
-from envs.gantry_kinematics import DEFAULT_KINEMATICS
+from envs.project_paths import PROJECT_ROOT, ROBOT_USD_PATH
+from envs.tool_frames import (
+    SPRAY_AXIS_TCP,
+    T_LINK5_LEGACY_SENSOR_QUAT_WXYZ,
+    T_LINK5_LEGACY_SENSOR_TRANSLATION_M,
+    quat_wxyz_to_xyzw_numpy,
+)
 
 # ==============================================================================
 # 动态工件加载模块
 # ==============================================================================
 
 # 喷枪物理前向轴（可配置，更换喷枪模型时只需改这里）
-TOOL_FORWARD_AXIS = (1.0, 0.0, 0.0)
+TOOL_FORWARD_AXIS = SPRAY_AXIS_TCP
+_LEGACY_SENSOR_QUAT_XYZW = tuple(
+    quat_wxyz_to_xyzw_numpy(T_LINK5_LEGACY_SENSOR_QUAT_WXYZ).tolist()
+)
 
 # 项目根目录
-_PROJECT_ROOT = Path(__file__).resolve().parents[1]
+_PROJECT_ROOT = PROJECT_ROOT
 _BLOCKS_DIR = _PROJECT_ROOT / "data" / "blocks"
 
 # 默认模式：None = 使用下方硬编码的静态板材
@@ -54,7 +63,7 @@ def load_block_info(block_name: str) -> dict:
         raise FileNotFoundError(
             f"找不到 {info_path}。请先运行:\n"
             f"  python vision/process_pointcloud.py --input <mesh> --output_name {block_name}\n"
-            f"  D:\\IsaacLab\\isaaclab.bat -p vision/convert_obj_to_usd.py --block {block_name}"
+            f"  isaaclab.bat -p vision/convert_obj_to_usd.py --block {block_name}"
         )
     with open(info_path) as f:
         return json.load(f)
@@ -320,7 +329,7 @@ class PaintingSceneCfg(InteractiveSceneCfg):
         if not os.path.exists(usd_path):
             raise FileNotFoundError(
                 f"找不到 {usd_path}。请先运行:\n"
-                f"  D:\\IsaacLab\\isaaclab.bat -p vision/convert_obj_to_usd.py --block {block_name}"
+                f"  isaaclab.bat -p vision/convert_obj_to_usd.py --block {block_name}"
             )
 
         # 动态间距
@@ -353,7 +362,7 @@ class PaintingSceneCfg(InteractiveSceneCfg):
     robot = ArticulationCfg(
         prim_path="{ENV_REGEX_NS}/Robot",
         spawn=sim_utils.UsdFileCfg(
-            usd_path="D:/arm_project/source/arm_project/arm_project/robots/moxing2/PRO.usd",
+            usd_path=str(ROBOT_USD_PATH),
             rigid_props=sim_utils.RigidBodyPropertiesCfg(
                 disable_gravity=True,
                 max_depenetration_velocity=5.0,
@@ -366,7 +375,8 @@ class PaintingSceneCfg(InteractiveSceneCfg):
         ),
         init_state=ArticulationCfg.InitialStateCfg(
             pos=(0.0, 0.0, 2.48),
-            rot=(1.0, 0.0, 0.0, 0.0),
+            # Isaac Sim 6 / Isaac Lab 3 runtime configuration uses xyzw.
+            rot=(0.0, 0.0, 0.0, 1.0),
             joint_pos={
                 "move1": 0.0,
                 "move2": 0.0,
@@ -378,8 +388,8 @@ class PaintingSceneCfg(InteractiveSceneCfg):
         actuators={
             "gantry_arm": ImplicitActuatorCfg(
                 joint_names_expr=["move.*", "rotate.*"],
-                effort_limit=400.0,
-                velocity_limit=2.0,
+                effort_limit_sim=400.0,
+                velocity_limit_sim=2.0,
                 stiffness=1e5,
                 damping=1e3,
             ),
@@ -392,12 +402,13 @@ class PaintingSceneCfg(InteractiveSceneCfg):
     spray_gun_sensor: RayCasterCfg = RayCasterCfg(
         prim_path="{ENV_REGEX_NS}/Robot/Link_5",
         offset=RayCasterCfg.OffsetCfg(
-            pos=DEFAULT_KINEMATICS.sensor_offset_from_link5,
+            pos=T_LINK5_LEGACY_SENSOR_TRANSLATION_M,
             # GridPattern 只作为距离/命中诊断传感器使用。
             # 真正的漆膜覆盖在 custom_rewards.py 中按喷枪物理 +X 投影为圆形喷幅计算。
-            # 当前 USD 的 Link_5 prim 需要 z 偏移到坐标系6；喷枪口/坐标系8
-            # 由 gantry_kinematics.nozzle_tcp_from_sensor_data() 统一计算。
-            rot=(0.5, -0.5, -0.5, 0.5),
+            # Separately-versioned legacy RayCaster/GridPattern frame.  It is
+            # never used as the physical spray TCP.
+            # wxyz is converted explicitly to Isaac's xyzw boundary here.
+            rot=_LEGACY_SENSOR_QUAT_XYZW,
         ),
         # RayCaster 只需要一个合法 prim 来提取网格几何数据用于 Warp 初始化
         mesh_prim_paths=["/World/envs/env_0/Workpiece"],

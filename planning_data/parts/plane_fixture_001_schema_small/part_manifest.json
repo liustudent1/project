@@ -1,0 +1,19 @@
+{
+  "coordinate_frame": "robot_base",
+  "file_hashes": {
+    "global_surface_cells.npz": "062fc7e49907b2ffcb34cfd39e8907daf88b6d8182892d891f5fd1768d26205d"
+  },
+  "fixture_purpose": "schema_unit_test",
+  "isaac_compatible": false,
+  "length_unit": "m",
+  "mesh_file": "part_mesh.obj",
+  "mesh_hash": "114a9f552b24ab5b20992e0068fb8f2a1097f752467b3e434f571daa829a0dec",
+  "part_id": "plane_fixture_001_schema_small",
+  "region_ids": [
+    "region0"
+  ],
+  "schema_version": 1,
+  "subdivision_config_hash": "grid-4x4-cell-centered",
+  "surface_cell_schema_version": 1,
+  "surface_cells_file": "global_surface_cells.npz"
+}

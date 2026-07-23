@@ -9,7 +9,9 @@ import torch
 from isaaclab.envs import ManagerBasedEnv
 from isaaclab.managers import SceneEntityCfg
 from envs import surface_metadata
-from envs.gantry_kinematics import nozzle_tcp_from_sensor_data, quat_rotate
+from envs.gantry_kinematics import spray_tcp_from_robot_data, quat_rotate
+from envs.tool_frames import SPRAY_AXIS_TCP
+from envs.isaaclab3_compat import torch_view
 
 
 def collision_detected(env: ManagerBasedEnv, sensor_cfg: SceneEntityCfg, min_clearance: float = 0.05) -> torch.Tensor:
@@ -17,8 +19,9 @@ def collision_detected(env: ManagerBasedEnv, sensor_cfg: SceneEntityCfg, min_cle
 
     板面Y坐标动态读取（静态=1.975，动态优先 board_constants["board_surface_y"]）。
     """
-    ray_caster = env.scene.sensors[sensor_cfg.name]
-    pos_local, _ = nozzle_tcp_from_sensor_data(ray_caster.data, env.scene.env_origins)
+    pos_local, _ = spray_tcp_from_robot_data(
+        env.scene["robot"], env.scene.env_origins
+    )
 
     # 喷枪在表面法向反侧时为正距离。
     dist_to_board = surface_metadata.signed_distance_to_surface(env, pos_local)
@@ -42,9 +45,10 @@ def invalid_spray_detected(
     if not hasattr(env, "spray_trigger") and not hasattr(env, "spray_command"):
         return torch.zeros(env.num_envs, dtype=torch.bool, device=env.device)
 
-    ray_caster = env.scene.sensors[sensor_cfg.name]
-    nozzle_pos, quat = nozzle_tcp_from_sensor_data(ray_caster.data, env.scene.env_origins)
-    spray_dir = quat_rotate(quat, (1.0, 0.0, 0.0))
+    nozzle_pos, quat = spray_tcp_from_robot_data(
+        env.scene["robot"], env.scene.env_origins
+    )
+    spray_dir = quat_rotate(quat, SPRAY_AXIS_TCP)
     spray_dir = spray_dir / (torch.linalg.norm(spray_dir, dim=1, keepdim=True) + 1e-8)
 
     t, hit, hit_u, hit_v, denom = surface_metadata.project_ray_to_surface(env, nozzle_pos, spray_dir)
@@ -132,9 +136,19 @@ def reset_to_trajectory(env: ManagerBasedEnv, env_ids: torch.Tensor, asset_cfg: 
     # ----
 
     if not hasattr(env, "trajectory_length") or not hasattr(env, "trajectory_tensor"):
-        default_pos = robot.data.default_joint_pos[env_ids].clone()
+        default_pos = torch_view(
+            robot.data.default_joint_pos,
+            name="robot.data.default_joint_pos",
+        )[env_ids].detach().clone()
         default_vel = torch.zeros_like(default_pos)
-        robot.write_joint_state_to_sim(default_pos, default_vel, env_ids=env_ids)
+        robot.write_joint_position_to_sim_index(
+            position=default_pos,
+            env_ids=env_ids,
+        )
+        robot.write_joint_velocity_to_sim_index(
+            velocity=default_vel,
+            env_ids=env_ids,
+        )
         return
 
     episode_steps = int(getattr(env, "max_episode_length", env.trajectory_length))
@@ -151,4 +165,11 @@ def reset_to_trajectory(env: ManagerBasedEnv, env_ids: torch.Tensor, asset_cfg: 
         env.trajectory_phase_stall_buf[env_ids] = 0
 
     zero_velocity = torch.zeros_like(target_joint_pos)
-    robot.write_joint_state_to_sim(target_joint_pos, zero_velocity, env_ids=env_ids)
+    robot.write_joint_position_to_sim_index(
+        position=target_joint_pos,
+        env_ids=env_ids,
+    )
+    robot.write_joint_velocity_to_sim_index(
+        velocity=zero_velocity,
+        env_ids=env_ids,
+    )

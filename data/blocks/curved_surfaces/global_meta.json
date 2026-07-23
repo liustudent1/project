@@ -3,8 +3,40 @@
   "description": "Low-curvature parametric surface curriculum.",
   "sub_blocks": [
     {
-      "sub_dir": "cylinder_r3_mid_rows13_singlepass_turn_on_umin0_edgeon_v1",
+      "sub_dir": "cylinder_r3_mid_rows13_ablation_B_zero_clearance_v1",
       "type": "low_curvature_cylinder"
+    },
+    {
+      "sub_dir": "cylinder_r3_mid_rows13_ablation_C_edge_slow_profile_v1",
+      "type": "low_curvature_cylinder"
+    },
+    {
+      "sub_dir": "cylinder_r3_mid_rows13_ablation_D_turn_spray_off_v1",
+      "type": "low_curvature_cylinder"
+    },
+    {
+      "sub_dir": "cylinder_r3_mid_rows13_ablation_E_u_edge_fast_pass_v1",
+      "type": "low_curvature_cylinder"
+    },
+    {
+      "sub_dir": "cylinder_r3_mid_rows13_ablation_F_all_edge_fast_pass_v1",
+      "type": "low_curvature_cylinder"
+    },
+    {
+      "sub_dir": "cylinder_r3_mid_rows13_ablation_G_turn_pulse_50_v1",
+      "type": "low_curvature_cylinder"
+    },
+    {
+      "sub_dir": "cylinder_r3_mid_rows13_ablation_H_turn_pulse_75_v1",
+      "type": "low_curvature_cylinder"
+    },
+    {
+      "sub_dir": "cylinder_r4_low_rows13_turn_pulse75_v1",
+      "type": "low_curvature_cylinder"
+    },
+    {
+      "sub_dir": "cylinder_r3_r4_rows13_turn_pulse75_transition_v1",
+      "type": "continuous_piecewise_cylinder"
     }
   ]
 }

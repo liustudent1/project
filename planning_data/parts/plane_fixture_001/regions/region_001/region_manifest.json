@@ -1,0 +1,97 @@
+{
+  "atom_ids": [
+    "stable_rectangular_board"
+  ],
+  "base_type": "plane",
+  "boundaries_file": "boundaries.npz",
+  "cells_file": "region_cells.npz",
+  "deposition_accumulation_semantics": "sequential_per_step_clamp",
+  "deposition_max_thickness": 2.0,
+  "deposition_model_contract_hash": "8a4cda10cd19c9493ebcfc266d4cb7356d97b620408cc99e4d394c497c77ede5",
+  "deposition_model_dtype": "float32",
+  "deposition_model_schema_version": "hard_cone_uniform_v1",
+  "deposition_model_source": "canonical_torch_step_kernel",
+  "entry_exit_file": "entry_exit.json",
+  "file_hashes": {
+    "boundaries.npz": "0f1a76077b9cec04c7b0bcab8b81c546c5beb5b003c1b321d51f363adb774d6d",
+    "entry_exit.json": "1438bea20385ae257ca321c33ad28d27ba4f13e30f8a3b0835ae49a184e0c669",
+    "region_cells.npz": "0fd6b95b6fa92a24c3e8125d593ffd2eeeb999110b94de0832ec27e4fad53449",
+    "region_grid.npz": "4db35b632231afb00c99463b7916b9e18d98fc5f3c2c20e9c04a904e96313f64"
+  },
+  "grid_file": "region_grid.npz",
+  "grid_schema_version": 1,
+  "grid_shape": [
+    40,
+    40
+  ],
+  "grid_spacing_u": 0.045,
+  "grid_spacing_v": 0.034999999999999996,
+  "mesh_hash": "315af7dd6f865af0c75b76dc1426967e9d715765b2d4aca4acb3322ad13edd84",
+  "modifiers": [],
+  "neighbor_region_ids": [],
+  "part_id": "plane_fixture_001",
+  "region_frame": {
+    "n": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "origin": [
+      1.5,
+      1.975,
+      1.24
+    ],
+    "u": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "v": [
+      0.0,
+      0.0,
+      -1.0
+    ]
+  },
+  "region_id": "region_001",
+  "schema_version": 1,
+  "subdivision_config_hash": "91cc01ac9301211922eede2ff366b80aeca9c78f2daf0c5f3134fa1383186d71",
+  "surface_cell_schema_version": 1,
+  "task_conditions": {
+    "core_coverage_success": 0.95,
+    "core_underpaint_success": 0.05,
+    "cross_region_deposition_mode": "soft_penalty",
+    "exit_consecutive_steps": 3,
+    "forbidden_affected_area_ratio_limit": 0.005,
+    "forbidden_cell_threshold": 0.01,
+    "forbidden_deposition_ratio_limit": 0.001,
+    "h_max": 1.25,
+    "h_min": 0.8,
+    "overpaint_curriculum": {
+      "final_experiment": {
+        "limit": 0.01,
+        "mode": "hard_limit"
+      },
+      "smoke_0": {
+        "limit": null,
+        "mode": "metric_only"
+      },
+      "smoke_1": {
+        "limit": null,
+        "mode": "soft_penalty"
+      },
+      "smoke_2": {
+        "limit": 0.05,
+        "mode": "hard_limit"
+      },
+      "stable": {
+        "limit": 0.02,
+        "mode": "hard_limit"
+      }
+    },
+    "target_thickness": 1.0
+  },
+  "tcp_frame_contract_hash": "9b218a97583ba3522c122662043d83e95660860891298e6963734fac244f9e38",
+  "tcp_frame_physical_confirmation": false,
+  "tcp_frame_schema_version": "spray_tcp_link5_A_v1",
+  "tcp_frame_source": "analytic_chain_mesh_diagnostic_provisional_physical_confirmation_pending"
+}

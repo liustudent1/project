@@ -1,0 +1,87 @@
+{
+  "atom_ids": [
+    "atom0"
+  ],
+  "base_type": "plane",
+  "boundaries_file": "boundaries.npz",
+  "cells_file": "region_cells.npz",
+  "entry_exit_file": "entry_exit.json",
+  "file_hashes": {
+    "boundaries.npz": "a47b0508c715df599a518d147bb4092567511229dfecb5cd50810ab0bc69a279",
+    "entry_exit.json": "af0efe7b029c4c2441f09dcc1d3e992be77f767b4c07aaa29e7b6513a6d7a16f",
+    "region_cells.npz": "990b9243772b2b4c70c7aae2abcffbfa27a78ee9d41ac7af2307ebb8213d9e8f",
+    "region_grid.npz": "180819bd2faba4ff2aa12ed55ae44a15ade552b91d9bb9c4381ac68c5671a1ff"
+  },
+  "grid_file": "region_grid.npz",
+  "grid_schema_version": 1,
+  "grid_shape": [
+    4,
+    4
+  ],
+  "grid_spacing_u": 0.01,
+  "grid_spacing_v": 0.01,
+  "mesh_hash": "114a9f552b24ab5b20992e0068fb8f2a1097f752467b3e434f571daa829a0dec",
+  "modifiers": [],
+  "neighbor_region_ids": [],
+  "part_id": "plane_fixture_001_schema_small",
+  "region_frame": {
+    "n": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "origin": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "u": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "v": [
+      0.0,
+      0.0,
+      1.0
+    ]
+  },
+  "region_id": "region0",
+  "schema_version": 1,
+  "subdivision_config_hash": "grid-4x4-cell-centered",
+  "surface_cell_schema_version": 1,
+  "task_conditions": {
+    "core_coverage_success": 0.95,
+    "core_underpaint_success": 0.05,
+    "cross_region_deposition_mode": "soft_penalty",
+    "exit_consecutive_steps": 3,
+    "forbidden_affected_area_ratio_limit": 0.005,
+    "forbidden_cell_threshold": 0.01,
+    "forbidden_deposition_ratio_limit": 0.001,
+    "h_max": 1.25,
+    "h_min": 0.8,
+    "overpaint_curriculum": {
+      "final_experiment": {
+        "limit": 0.01,
+        "mode": "hard_limit"
+      },
+      "smoke_0": {
+        "limit": null,
+        "mode": "metric_only"
+      },
+      "smoke_1": {
+        "limit": null,
+        "mode": "soft_penalty"
+      },
+      "smoke_2": {
+        "limit": 0.04,
+        "mode": "hard_limit"
+      },
+      "stable": {
+        "limit": 0.02,
+        "mode": "hard_limit"
+      }
+    },
+    "target_thickness": 1.0
+  }
+}

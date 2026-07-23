@@ -6,7 +6,9 @@ from isaaclab.managers import SceneEntityCfg
 from isaaclab.envs import ManagerBasedRLEnv
 
 from envs import surface_metadata
-from envs.gantry_kinematics import nozzle_tcp_from_sensor_data
+from envs.gantry_kinematics import spray_tcp_from_robot_data
+from envs.tool_frames import SPRAY_AXIS_TCP
+from envs.isaaclab3_compat import torch_view
 
 # 静态板常量 (动态模式覆盖)
 BOARD_Y = 1.975
@@ -23,7 +25,7 @@ PAINT_DEPOSIT_RATE = float(os.environ.get("PAINT_DEPOSIT_RATE", "0.075"))
 PAINT_DEPOSIT_RATE_MIN = float(os.environ.get("PAINT_DEPOSIT_RATE_MIN", str(PAINT_DEPOSIT_RATE)))
 PAINT_DEPOSIT_RATE_MAX = float(os.environ.get("PAINT_DEPOSIT_RATE_MAX", str(PAINT_DEPOSIT_RATE)))
 SPRAY_PROFILE_SIGMA_FACTOR = float(os.environ.get("SPRAY_PROFILE_SIGMA_FACTOR", "0.0"))
-TOOL_FORWARD_AXIS = torch.tensor([1.0, 0.0, 0.0])  # 喷枪物理前向轴 +X
+TOOL_FORWARD_AXIS = torch.tensor(SPRAY_AXIS_TCP)  # 喷枪物理前向轴 +X
 ACTION_SCALE = 0.02
 EDGE_LOW_REWARD_BAND_FRACTION = float(os.environ.get("PAINTING_EDGE_LOW_REWARD_BAND_FRACTION", "0.5"))
 EDGE_REWARD_SCALE = float(os.environ.get("PAINTING_EDGE_REWARD_SCALE", "1.0"))
@@ -31,6 +33,7 @@ FORBIDDEN_OVERSPRAY_PENALTY = float(os.environ.get("PAINTING_FORBIDDEN_OVERSPRAY
 REQUIRE_CONTAINED_FOOTPRINT = os.environ.get("PAINTING_REQUIRE_CONTAINED_FOOTPRINT", "0") == "1"
 FOOTPRINT_CONTAINMENT_MARGIN = float(os.environ.get("PAINTING_FOOTPRINT_CONTAINMENT_MARGIN", "0.0"))
 SPEED_COMPENSATED_DEPOSIT = os.environ.get("PAINTING_SPEED_COMPENSATED_DEPOSIT", "0") == "1"
+CELL_CENTERED_PAINT_GRID = os.environ.get("PAINTING_CELL_CENTERED_GRID", "0") == "1"
 MIN_EFFECTIVE_ALIGNMENT_DEG = float(os.environ.get("PAINTING_MIN_EFFECTIVE_ALIGNMENT_DEG", "10.0"))
 GOOD_ALIGNMENT_DEG = float(os.environ.get("PAINTING_GOOD_ALIGNMENT_DEG", "7.0"))
 MIN_EFFECTIVE_ALIGNMENT_COS = math.cos(math.radians(MIN_EFFECTIVE_ALIGNMENT_DEG))
@@ -82,10 +85,24 @@ def _grid_res(env):
 
 
 def _coverage_grid_axes(env, res: int, u_min: float, u_max: float, v_min: float, v_max: float):
-    cache_key = (res, round(u_min, 6), round(u_max, 6), round(v_min, 6), round(v_max, 6), str(env.device))
+    cache_key = (
+        res,
+        round(u_min, 6),
+        round(u_max, 6),
+        round(v_min, 6),
+        round(v_max, 6),
+        CELL_CENTERED_PAINT_GRID,
+        str(env.device),
+    )
     if getattr(env, "_paint_axis_cache_key", None) != cache_key:
-        cell_u = torch.linspace(u_min, u_max, res, device=env.device)
-        cell_v = torch.linspace(v_min, v_max, res, device=env.device)
+        if CELL_CENTERED_PAINT_GRID:
+            step_u = (u_max - u_min) / res
+            step_v = (v_max - v_min) / res
+            cell_u = torch.linspace(u_min + step_u / 2, u_max - step_u / 2, res, device=env.device)
+            cell_v = torch.linspace(v_min + step_v / 2, v_max - step_v / 2, res, device=env.device)
+        else:
+            cell_u = torch.linspace(u_min, u_max, res, device=env.device)
+            cell_v = torch.linspace(v_min, v_max, res, device=env.device)
         env._paint_grid_u, env._paint_grid_v = torch.meshgrid(cell_u, cell_v, indexing="ij")
         env._paint_axis_cache_key = cache_key
     return env._paint_grid_u, env._paint_grid_v
@@ -93,12 +110,12 @@ def _coverage_grid_axes(env, res: int, u_min: float, u_max: float, v_min: float,
 
 def get_state(env, sensor_cfg):
     rc = env.scene.sensors[sensor_cfg.name]
-    pos, quat = nozzle_tcp_from_sensor_data(rc.data, env.scene.env_origins)
+    pos, quat = spray_tcp_from_robot_data(env.scene["robot"], env.scene.env_origins)
     dist = surface_metadata.signed_distance_to_surface(env, pos)
-    if hasattr(rc.data, "ray_hits_w_distance"):
-        hits = rc.data.ray_hits_w_distance
-    elif hasattr(rc.data, "distance"):
-        hits = rc.data.distance
+    if hasattr(rc.data, "ray_hits_w"):
+        ray_hits_w = torch_view(rc.data.ray_hits_w, name="raycaster.ray_hits_w")
+        ray_origin_w = torch_view(rc.data.pos_w, name="raycaster.pos_w").unsqueeze(1)
+        hits = torch.linalg.norm(ray_hits_w - ray_origin_w, dim=-1)
     else:
         hits = torch.ones((env.num_envs, 25), device=env.device) * 99.0
     hits = torch.nan_to_num(hits, nan=99.0, posinf=99.0)
@@ -285,8 +302,7 @@ def reward_path_tracking(env: ManagerBasedRLEnv,
                          sensor_cfg: SceneEntityCfg) -> torch.Tensor:
     if not hasattr(env, "expert_positions"):
         return torch.zeros(env.num_envs, device=env.device)
-    rc = env.scene.sensors[sensor_cfg.name]
-    cur, _ = nozzle_tcp_from_sensor_data(rc.data, env.scene.env_origins)
+    cur, _ = spray_tcp_from_robot_data(env.scene["robot"], env.scene.env_origins)
     N = env.expert_positions.shape[0]
     t = _expert_step(env, N)
     d = torch.norm(cur - env.expert_positions[t], dim=-1)
@@ -305,7 +321,7 @@ def reward_joint_trajectory_tracking(env: ManagerBasedRLEnv,
         return torch.zeros(env.num_envs, device=env.device)
 
     robot = env.scene[asset_cfg.name]
-    current = robot.data.joint_pos
+    current = torch_view(robot.data.joint_pos, name="robot.data.joint_pos")
     t = _expert_step(env, env.trajectory_length)
     target = env.trajectory_tensor[t].to(env.device)
 
@@ -328,7 +344,10 @@ def reward_rotary_trajectory_tracking(env: ManagerBasedRLEnv,
         return torch.zeros(env.num_envs, device=env.device)
 
     robot = env.scene[asset_cfg.name]
-    current_rotary = robot.data.joint_pos[:, 3:5]
+    current_rotary = torch_view(
+        robot.data.joint_pos,
+        name="robot.data.joint_pos",
+    )[:, 3:5]
     t = _expert_step(env, env.trajectory_length)
     target_rotary = env.trajectory_tensor[t, 3:5].to(env.device)
 
@@ -350,7 +369,7 @@ def reward_expert_action_imitation(env: ManagerBasedRLEnv,
         return torch.zeros(env.num_envs, device=env.device)
 
     robot = env.scene[asset_cfg.name]
-    current = robot.data.joint_pos
+    current = torch_view(robot.data.joint_pos, name="robot.data.joint_pos")
     next_step = _expert_step(env, env.trajectory_length, step_shift=1)
     next_target = env.trajectory_tensor[next_step].to(env.device)
     desired = torch.zeros(env.num_envs, 6, device=env.device)
@@ -387,8 +406,7 @@ def reward_process_execution(env: ManagerBasedRLEnv,
     if not hasattr(env, "expert_positions") or not hasattr(env, "expert_spray_mask") or not hasattr(env, "spray_trigger"):
         return torch.zeros(env.num_envs, device=env.device)
 
-    rc = env.scene.sensors[sensor_cfg.name]
-    cur, _ = nozzle_tcp_from_sensor_data(rc.data, env.scene.env_origins)
+    cur, _ = spray_tcp_from_robot_data(env.scene["robot"], env.scene.env_origins)
     desired_on, near_path, pos_error = _planned_path_state(env, cur, sensor_cfg)
     command_on, effective_on, valid, standoff, _, _ = _effective_spray_state(
         env,
@@ -677,8 +695,7 @@ def reward_tcp_speed_tracking(env: ManagerBasedRLEnv,
     if not hasattr(env, "expert_positions"):
         return torch.zeros(env.num_envs, device=env.device)
 
-    rc = env.scene.sensors[sensor_cfg.name]
-    pos, _ = nozzle_tcp_from_sensor_data(rc.data, env.scene.env_origins)
+    pos, _ = spray_tcp_from_robot_data(env.scene["robot"], env.scene.env_origins)
     if not hasattr(env, "_tcp_speed_reward_prev_nozzle_pos"):
         env._tcp_speed_reward_prev_nozzle_pos = pos.detach().clone()
         env._tcp_speed_reward_initialized = torch.zeros(env.num_envs, dtype=torch.bool, device=env.device)
@@ -714,7 +731,10 @@ def reward_tcp_speed_tracking(env: ManagerBasedRLEnv,
 # ======================================================================
 def penalty_energy(env: ManagerBasedRLEnv,
                    asset_cfg: SceneEntityCfg) -> torch.Tensor:
-    vel = env.scene[asset_cfg.name].data.joint_vel
+    vel = torch_view(
+        env.scene[asset_cfg.name].data.joint_vel,
+        name="robot.data.joint_vel",
+    )
     return -torch.sum(vel.square(), dim=1)
 
 

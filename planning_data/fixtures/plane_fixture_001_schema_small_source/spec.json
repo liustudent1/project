@@ -1,0 +1,59 @@
+{
+  "part": {
+    "part_id": "plane_fixture_001_schema_small",
+    "mesh_file": "part_mesh.obj",
+    "surface_cells_file": "global_surface_cells.npz",
+    "coordinate_frame": "robot_base",
+    "length_unit": "m",
+    "surface_cell_schema_version": 1,
+    "subdivision_config_hash": "grid-4x4-cell-centered",
+    "fixture_purpose": "schema_unit_test",
+    "isaac_compatible": false
+  },
+  "regions": [
+    {
+      "region_id": "region0",
+      "atom_ids": [
+        "atom0"
+      ],
+      "base_type": "plane",
+      "region_frame": {
+        "origin": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "u": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "v": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "n": [
+          1.0,
+          0.0,
+          0.0
+        ]
+      },
+      "cells_file": "region_cells.npz",
+      "grid_file": "region_grid.npz",
+      "boundaries_file": "boundaries.npz",
+      "entry_exit_file": "entry_exit.json",
+      "grid_spacing_u": 0.01,
+      "grid_spacing_v": 0.01,
+      "grid_schema_version": 1,
+      "task_conditions": {
+        "overpaint_curriculum": {
+          "smoke_2": {
+            "mode": "hard_limit",
+            "limit": 0.04
+          }
+        }
+      }
+    }
+  ]
+}

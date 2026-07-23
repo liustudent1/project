@@ -1,0 +1,65 @@
+{
+  "entries": [
+    {
+      "absolute_joint_state": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "entry_id": "entry_0",
+      "reachable": true,
+      "safety_margin": 0.1,
+      "scan_direction_ids": [
+        "u_forward"
+      ],
+      "spray_axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "spray_tcp_position": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "exits": [
+    {
+      "connection_estimate": 0.2,
+      "direction_tolerance_deg": 10.0,
+      "exit_id": "exit_0",
+      "position_tolerance_m": 0.04,
+      "reachable": true,
+      "spray_axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "spray_tcp_position": [
+        0.03,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "connection_estimate": 0.3,
+      "direction_tolerance_deg": 10.0,
+      "exit_id": "exit_1",
+      "position_tolerance_m": 0.04,
+      "reachable": true,
+      "spray_axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "spray_tcp_position": [
+        0.03,
+        0.0,
+        0.03
+      ]
+    }
+  ]
+}

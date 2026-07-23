@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "source": "D:\\arm_project\\data\\blocks\\curved_surfaces\\cylinder_r3_r4_rows13_turn_pulse75_transition_v1\\block_local.obj",
+  "geometry_preserved": true,
+  "physical_mesh_split": false,
+  "point_count": 3395,
+  "estimator": {
+    "type": "local_shape_operator",
+    "sampling_seed": 42,
+    "knn": 28,
+    "smooth_knn": 9,
+    "median_normal_fit_residual": 1.4308419668671524e-06,
+    "fit_outlier_limit": 0.3958594408208915,
+    "fit_outlier_fraction": 0.10309278350515463,
+    "outward_normal_hint": [
+      0.0,
+      0.20791169081755143,
+      0.9781476007328275
+    ],
+    "max_normal_angle_deg": 40.0,
+    "boundary_trim": 0.04
+  },
+  "curvature_magnitude": {
+    "p10": 0.2499921224418975,
+    "median": 0.3019179883284913,
+    "p90": 0.3333679505705843,
+    "robust_range": 0.08337582812868682
+  },
+  "partition": {
+    "decision": "PARTITION_JUSTIFIED",
+    "jump_threshold": 0.04,
+    "region_count": 2,
+    "cluster_centers": [
+      0.250000853014381,
+      0.33334861747524414
+    ],
+    "spatial_separator": {
+      "type": "robust_linear_separator",
+      "normal": [
+        0.01935359197916368,
+        -0.9787595149473444,
+        0.2040961792330837
+      ],
+      "threshold": 0.013280009693281815,
+      "label_agreement": 0.9746686303387334,
+      "transition_half_width": 0.01835282960498408,
+      "contiguity_cleanup_applied": true
+    },
+    "regions": [
+      {
+        "region_id": 0,
+        "point_count": 1647,
+        "fraction": 0.48512518409425626,
+        "curvature_fit_point_count": 1505,
+        "curvature_magnitude": {
+          "p10": 0.24998916958968828,
+          "median": 0.2500009395015073,
+          "p90": 0.2595385276072172
+        },
+        "centroid": [
+          -0.020932510395161655,
+          0.3213792540885895,
+          0.0029261248397704914
+        ],
+        "bounding_box": {
+          "min": [
+            -0.8591767235630751,
+            -0.008687851737082523,
+            -0.1007673618371334
+          ],
+          "max": [
+            0.8598165270440981,
+            0.6339118595720448,
+            0.09180243906039659
+          ]
+        }
+      },
+      {
+        "region_id": 1,
+        "point_count": 1748,
+        "fraction": 0.5148748159057437,
+        "curvature_fit_point_count": 1540,
+        "curvature_magnitude": {
+          "p10": 0.32795605012845214,
+          "median": 0.3333328052708314,
+          "p90": 0.3333903528992134
+        },
+        "centroid": [
+          0.019716521358770722,
+          -0.32459518298241646,
+          0.13417517067962131
+        ],
+        "bounding_box": {
+          "min": [
+            -0.8596411462093503,
+            -0.6597951184525669,
+            0.08622371243657254
+          ],
+          "max": [
+            0.8577551003329745,
+            0.01745232471890046,
+            0.15552686391515638
+          ]
+        }
+      }
+    ],
+    "transitions": [
+      {
+        "region_ids": [
+          0,
+          1
+        ],
+        "adjacency_edges": 1361,
+        "centroid": [
+          0.00946328918939699,
+          0.0049348152772704015,
+          0.08885299065485994
+        ],
+        "bounding_box": {
+          "min": [
+            -0.8390748341754666,
+            -0.026659542641509614,
+            0.08263184968984448
+          ],
+          "max": [
+            0.8479243621777148,
+            0.033674841135463554,
+            0.09537799379758116
+          ]
+        },
+        "boundary_model": {
+          "type": "robust_linear_separator",
+          "normal": [
+            0.01935359197916368,
+            -0.9787595149473444,
+            0.2040961792330837
+          ],
+          "threshold": 0.013280009693281815,
+          "label_agreement": 0.9746686303387334,
+          "transition_half_width": 0.01835282960498408,
+          "contiguity_cleanup_applied": true
+        },
+        "physical_gap": false
+      }
+    ]
+  }
+}

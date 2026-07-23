@@ -1,10 +1,11 @@
 import isaaclab.sim as sim_utils
 from isaaclab.assets import ArticulationCfg
 from isaaclab.actuators import ImplicitActuatorCfg
-from isaaclab.utils.assets import ISAAC_NUCLEUS_DIR
+
+from envs.project_paths import ROBOT_USD_PATH
 
 # 1) 你的 moxing2 机械臂的 USD 路径（请根据实际情况修改）
-MOXING2_USD_PATH = f"D:\arm_project\source\arm_project\arm_project\robots\moxing2\moxing2.usd"
+MOXING2_USD_PATH = str(ROBOT_USD_PATH)
 
 # 2) 喷涂机械臂的 Articulation 配置
 SPRAY_ARM_CFG = ArticulationCfg(
@@ -24,8 +25,10 @@ SPRAY_ARM_CFG = ArticulationCfg(
         "arm_acts": ImplicitActuatorCfg(
             # 根据 URDF 中的关节名字写正则匹配
             joint_names_expr=[r"move1", r"move2", r"move3", r"rotate1", r"rotate2"],
-            damping=None,
-            stiffness=None,
+            effort_limit_sim=400.0,
+            velocity_limit_sim=2.0,
+            damping=1.0e3,
+            stiffness=1.0e5,
         )
     },
 )

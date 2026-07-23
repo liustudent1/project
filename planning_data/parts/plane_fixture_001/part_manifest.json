@@ -1,0 +1,29 @@
+{
+  "coordinate_frame": "robot_base",
+  "deposition_accumulation_semantics": "sequential_per_step_clamp",
+  "deposition_max_thickness": 2.0,
+  "deposition_model_contract_hash": "8a4cda10cd19c9493ebcfc266d4cb7356d97b620408cc99e4d394c497c77ede5",
+  "deposition_model_dtype": "float32",
+  "deposition_model_schema_version": "hard_cone_uniform_v1",
+  "deposition_model_source": "canonical_torch_step_kernel",
+  "file_hashes": {
+    "global_surface_cells.npz": "6b438467c171ca34d1421844ba6a0e3defbbeac0fba67a040cc242176eb2b566"
+  },
+  "fixture_purpose": "isaac_region_smoke",
+  "isaac_compatible": true,
+  "length_unit": "m",
+  "mesh_file": "plane_fixture.obj",
+  "mesh_hash": "315af7dd6f865af0c75b76dc1426967e9d715765b2d4aca4acb3322ad13edd84",
+  "part_id": "plane_fixture_001",
+  "region_ids": [
+    "region_001"
+  ],
+  "schema_version": 1,
+  "subdivision_config_hash": "91cc01ac9301211922eede2ff366b80aeca9c78f2daf0c5f3134fa1383186d71",
+  "surface_cell_schema_version": 1,
+  "surface_cells_file": "global_surface_cells.npz",
+  "tcp_frame_contract_hash": "9b218a97583ba3522c122662043d83e95660860891298e6963734fac244f9e38",
+  "tcp_frame_physical_confirmation": false,
+  "tcp_frame_schema_version": "spray_tcp_link5_A_v1",
+  "tcp_frame_source": "analytic_chain_mesh_diagnostic_provisional_physical_confirmation_pending"
+}

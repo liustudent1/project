@@ -5,6 +5,8 @@ from isaaclab.envs.mdp.actions.joint_actions import JointPositionAction
 from isaaclab.envs.mdp.actions.actions_cfg import JointPositionActionCfg
 from isaaclab.utils import configclass
 
+from envs.isaaclab3_compat import torch_view
+
 class Spatial6DOFAction(JointPositionAction):
     """
     全空间 6 自由度相对控制器 (防爆版)：
@@ -27,7 +29,10 @@ class Spatial6DOFAction(JointPositionAction):
         self._env.policy_actions = actions
         
         # 提取当前物理关节位置 (安全提取这 5 个关节)
-        current_joints = self._asset.data.joint_pos[:, self._joint_ids]
+        current_joints = torch_view(
+            self._asset.data.joint_pos,
+            name="robot.data.joint_pos",
+        )[:, self._joint_ids]
         control_actions = actions
 
         # Phase-based expert tracking: advance only after the robot reaches the
@@ -125,6 +130,9 @@ class Spatial6DOFAction(JointPositionAction):
         target_joints[:, 2] = torch.clamp(target_joints[:, 2], min=0.000, max=0.750)
         target_joints[:, 3] = torch.clamp(target_joints[:, 3], min=-3.14, max=3.14)
         target_joints[:, 4] = torch.clamp(target_joints[:, 4], min=-3.14, max=3.14)
+        # Recorder-facing snapshots. These do not alter control behavior.
+        self._env.raw_policy_action = actions.detach().clone()
+        self._env.command_joint_target = target_joints.detach().clone()
         
         # 🌟 修复：将 5个关节值 和 1个开关值 完美拼合塞进 6 维的箱子！
         self._processed_actions[:, :5] = target_joints
@@ -142,7 +150,10 @@ class Spatial6DOFAction(JointPositionAction):
         # 重写底层下发逻辑：只把前 5 维传给底层的 5 个物理关节！
         # 完美防止 Isaac Sim 底层 C++ 引擎报错
         # ==========================================
-        self._asset.set_joint_position_target(self._processed_actions[:, :5], joint_ids=self._joint_ids)
+        self._asset.set_joint_position_target_index(
+            target=self._processed_actions[:, :5],
+            joint_ids=self._joint_ids,
+        )
 
 @configclass
 class Spatial6DOFActionCfg(JointPositionActionCfg):

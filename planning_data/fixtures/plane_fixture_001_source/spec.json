@@ -1,0 +1,57 @@
+{
+  "part": {
+    "part_id": "plane_fixture_001",
+    "mesh_file": "plane_fixture.obj",
+    "surface_cells_file": "global_surface_cells.npz",
+    "coordinate_frame": "robot_base",
+    "length_unit": "m",
+    "surface_cell_schema_version": 1,
+    "subdivision_config_hash": "91cc01ac9301211922eede2ff366b80aeca9c78f2daf0c5f3134fa1383186d71",
+    "fixture_purpose": "isaac_region_smoke",
+    "isaac_compatible": true
+  },
+  "regions": [
+    {
+      "region_id": "region_001",
+      "atom_ids": [
+        "stable_rectangular_board"
+      ],
+      "base_type": "plane",
+      "region_frame": {
+        "origin": [
+          1.5,
+          1.975,
+          1.24
+        ],
+        "u": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "v": [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        "n": [
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      "cells_file": "region_cells.npz",
+      "grid_file": "region_grid.npz",
+      "boundaries_file": "boundaries.npz",
+      "entry_exit_file": "entry_exit.json",
+      "grid_spacing_u": 0.045,
+      "grid_spacing_v": 0.034999999999999996,
+      "grid_schema_version": 1,
+      "task_conditions": {
+        "target_thickness": 1.0,
+        "h_min": 0.8,
+        "h_max": 1.25,
+        "exit_consecutive_steps": 3
+      }
+    }
+  ]
+}

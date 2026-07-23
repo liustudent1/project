@@ -7,6 +7,7 @@ scripts/train.py; paint debug drawing lives here only.
 import argparse
 import csv
 import glob
+import hashlib
 import math
 import os
 import sys
@@ -25,6 +26,12 @@ parser.add_argument("--block", type=str, default=None, help="Dynamic block name,
 parser.add_argument("--static", action="store_true", help="Force the built-in static board instead of auto-loading the latest block.")
 parser.add_argument("--checkpoint", type=str, default=None, help="Direct path to model_*.pt.")
 parser.add_argument("--log_dir", type=str, default=None, help="Training log directory to search for model_*.pt.")
+parser.add_argument(
+    "--region_parameter_schedule",
+    type=str,
+    default=None,
+    help="Optional region companion path. Use 'auto' for <block>/region_parameter_schedule.pt.",
+)
 parser.add_argument("--no_paint_vis", action="store_true", help="Disable play-only paint debug visualization.")
 parser.add_argument("--metrics_only", action="store_true", help="Export replay metrics without debug drawing or the live metrics UI.")
 parser.add_argument("--fast_paint_vis", action="store_true", help="Use a lightweight visualization preset for faster replay while keeping the scene visible.")
@@ -39,6 +46,7 @@ parser.add_argument("--spray_cone_half_angle_deg", type=float, default=None, hel
 parser.add_argument("--spray_profile_sigma_factor", type=float, default=None, help="Override spray Gaussian profile sigma/radius. Use 0 for the old flat footprint.")
 parser.add_argument("--require_contained_footprint", action="store_true", help="Treat spray as invalid unless the full spray footprint stays inside the current patch.")
 parser.add_argument("--footprint_containment_margin", type=float, default=None, help="Extra safety margin in meters for full-footprint containment.")
+parser.add_argument("--cell_centered_paint_grid", action="store_true", help="Evaluate paint on finite-area cell centers instead of including exact boundary endpoints.")
 parser.add_argument("--enable_process_obs", action="store_true", help="Enable process-parameter observations for matching adaptive-policy checkpoints.")
 parser.add_argument("--enable_phase_tracking", action="store_true", help="Advance expert trajectory by reached waypoint phase instead of episode time.")
 parser.add_argument("--phase_max_stall_steps", type=int, default=None, help="Force phase to advance after this many stalled environment steps.")
@@ -113,6 +121,8 @@ if args_cli.require_contained_footprint:
     os.environ["PAINTING_REQUIRE_CONTAINED_FOOTPRINT"] = "1"
 if args_cli.footprint_containment_margin is not None:
     os.environ["PAINTING_FOOTPRINT_CONTAINMENT_MARGIN"] = str(float(args_cli.footprint_containment_margin))
+if args_cli.cell_centered_paint_grid:
+    os.environ["PAINTING_CELL_CENTERED_GRID"] = "1"
 if args_cli.enable_process_obs:
     os.environ["PAINTING_ENABLE_PROCESS_OBS"] = "1"
 if args_cli.enable_phase_tracking:
@@ -150,7 +160,7 @@ import torch
 
 from envs import surface_metadata
 from envs.env_cfg import PaintingEnvCfg, PaintingSceneCfg, build_dynamic_board_constants
-from envs.gantry_kinematics import nozzle_tcp_from_sensor_data, quat_rotate
+from envs.gantry_kinematics import SPRAY_AXIS_LOCAL, spray_tcp_from_sensor_data, quat_rotate
 from isaaclab.envs import ManagerBasedRLEnv
 from isaaclab_rl.rsl_rl import RslRlVecEnvWrapper
 from rsl_rl.runners import OnPolicyRunner
@@ -296,6 +306,7 @@ def attach_play_data(env, block_ref: str | None):
         if "spray_mask" in waypoints:
             env.expert_spray_mask = waypoints["spray_mask"].to(env.device).bool()
         optional_fields = {
+            "surface_points": "expert_surface_points",
             "principal_curvatures": "expert_principal_curvatures",
             "boundary_distance": "expert_boundary_distance",
             "target_speed": "expert_target_speed",
@@ -305,6 +316,66 @@ def attach_play_data(env, block_ref: str | None):
             if source_name in waypoints:
                 setattr(env, env_name, waypoints[source_name].to(env.device))
         print(f"[INFO] Loaded waypoints: {waypoint_path}")
+        if args_cli.region_parameter_schedule:
+            schedule_arg = args_cli.region_parameter_schedule
+            if schedule_arg.lower() == "auto":
+                if not block_ref:
+                    raise ValueError("--region_parameter_schedule auto requires --block.")
+                schedule_path = os.path.join(
+                    PROJECT_ROOT,
+                    "data",
+                    "blocks",
+                    block_ref,
+                    "region_parameter_schedule.pt",
+                )
+            elif os.path.isabs(schedule_arg):
+                schedule_path = schedule_arg
+            else:
+                block_candidate = (
+                    os.path.join(PROJECT_ROOT, "data", "blocks", block_ref, schedule_arg)
+                    if block_ref
+                    else None
+                )
+                project_candidate = os.path.join(PROJECT_ROOT, schedule_arg)
+                schedule_path = (
+                    block_candidate
+                    if block_candidate and os.path.exists(block_candidate)
+                    else project_candidate
+                )
+            if not os.path.exists(schedule_path):
+                raise FileNotFoundError(f"Region parameter schedule not found: {schedule_path}")
+
+            schedule = torch.load(schedule_path, map_location=env.device)
+            if schedule.get("path_geometry_modified") or schedule.get("spray_mask_modified"):
+                raise RuntimeError("Region schedule violates frozen path/spray-mask invariants.")
+            if len(schedule["region_id"]) != len(waypoints["positions"]):
+                raise RuntimeError("Region schedule length does not match the loaded course.")
+
+            def tensor_hash(value):
+                array = value.detach().cpu().contiguous().numpy()
+                return hashlib.sha256(array.tobytes()).hexdigest()
+
+            if tensor_hash(waypoints["positions"]) != schedule.get("positions_sha256"):
+                raise RuntimeError("Region schedule positions hash does not match the loaded course.")
+            if "spray_mask" not in waypoints:
+                raise RuntimeError("Region schedule validation requires a course spray_mask.")
+            if tensor_hash(waypoints["spray_mask"]) != schedule.get("spray_mask_sha256"):
+                raise RuntimeError("Region schedule spray_mask hash does not match the loaded course.")
+
+            parameters = schedule["region_parameters"].to(env.device)
+            noop = torch.tensor([[1.0, 0.0, 1.0]], device=env.device).expand_as(parameters)
+            if not torch.allclose(parameters, noop, atol=1e-7, rtol=0.0):
+                raise RuntimeError(
+                    "This replay path currently accepts only the no-op region schedule; "
+                    "region-specific process parameters are not enabled yet."
+                )
+            env.expert_region_id = schedule["region_id"].to(env.device)
+            env.expert_region_blend = schedule["region_blend"].to(env.device)
+            env.expert_region_boundary_distance = schedule["signed_boundary_distance_m"].to(env.device)
+            print(
+                f"[INFO] Region schedule verified: {schedule_path} "
+                f"(waypoints={len(schedule['region_id'])}, no-op parameters, path/spray hashes match)"
+            )
     else:
         print("[WARN] No optimized_aco_waypoints.pt found for play.")
 
@@ -363,6 +434,13 @@ class PaintDebugVisualizer:
             "action_spray_abs": 0.0,
             "policy_spray_action": 0.0,
             "expert_spray_action": 0.0,
+            "target_u_m": 0.0,
+            "target_v_m": 0.0,
+            "hit_u_m": 0.0,
+            "hit_v_m": 0.0,
+            "track_u_error_m": 0.0,
+            "track_v_error_m": 0.0,
+            "track_uv_error_m": 0.0,
         }
         self.previous_nozzle_pos = None
         self.step_count = 0
@@ -429,6 +507,10 @@ class PaintDebugVisualizer:
                 "edge_u_max_core_high",
                 "edge_v_min_core_high",
                 "edge_v_max_core_high",
+                "edge_u_min_core_overpaint",
+                "edge_u_max_core_overpaint",
+                "edge_v_min_core_overpaint",
+                "edge_v_max_core_overpaint",
                 "corner_missed",
                 "corner_high",
                 "corner_mean",
@@ -438,6 +520,8 @@ class PaintDebugVisualizer:
                 "seam0_overpaint",
                 "seam0_mean",
                 "seam0_max",
+                "seam0_cells",
+                "seam0_overpaint_cells",
                 "painted_cv",
                 "p90_p10",
                 "median_band",
@@ -447,9 +531,21 @@ class PaintDebugVisualizer:
                 "action_rmse",
                 "action_xyz_rmse",
                 "action_rot_rmse",
+                "action_move1_error",
+                "action_move2_error",
+                "action_move3_error",
+                "action_rot1_error",
+                "action_rot2_error",
                 "policy_spray_action",
                 "expert_spray_action",
                 "action_spray_abs",
+                "target_u_m",
+                "target_v_m",
+                "hit_u_m",
+                "hit_v_m",
+                "track_u_error_m",
+                "track_v_error_m",
+                "track_uv_error_m",
             ]
             self.metrics_writer = csv.DictWriter(self.metrics_csv_file, fieldnames=fieldnames)
             self.metrics_writer.writeheader()
@@ -477,7 +573,7 @@ class PaintDebugVisualizer:
             try:
                 import omni.ui as ui
 
-                self.metrics_window = ui.Window("Spray Metrics", width=420, height=390)
+                self.metrics_window = ui.Window("Spray Metrics", width=420, height=460)
                 with self.metrics_window.frame:
                     with ui.VStack(spacing=4):
                         self.metrics_label = ui.Label(
@@ -514,12 +610,18 @@ class PaintDebugVisualizer:
         colors = []
         sizes = []
         for i in range(0, res_u, stride):
-            u = -extent_u / 2.0 + extent_u * i / max(1, res_u - 1)
+            if args_cli.cell_centered_paint_grid:
+                u = -extent_u / 2.0 + extent_u * (i + 0.5) / res_u
+            else:
+                u = -extent_u / 2.0 + extent_u * i / max(1, res_u - 1)
             for j in range(0, res_v, stride):
                 thickness = float(grid[i, j].item())
                 if thickness <= 0.01:
                     continue
-                v = -extent_v / 2.0 + extent_v * j / max(1, res_v - 1)
+                if args_cli.cell_centered_paint_grid:
+                    v = -extent_v / 2.0 + extent_v * (j + 0.5) / res_v
+                else:
+                    v = -extent_v / 2.0 + extent_v * j / max(1, res_v - 1)
                 point_surface = surface_metadata.surface_point_from_uv(self.env, u, v)
                 point_normal = surface_metadata.surface_normal_at(self.env, point_surface.unsqueeze(0))[0]
                 point = point_surface - point_normal * 0.001 + origin_w
@@ -530,13 +632,13 @@ class PaintDebugVisualizer:
 
     def _footprint_points(self):
         sensor = self.env.scene.sensors["spray_gun_sensor"]
-        nozzle_pos, quat = nozzle_tcp_from_sensor_data(sensor.data, self.env.scene.env_origins)
+        nozzle_pos, quat = spray_tcp_from_sensor_data(sensor.data, self.env.scene.env_origins)
         tcp_speed = 0.0
         if self.previous_nozzle_pos is not None:
             elapsed = max(0.02, self.interval * 0.02)
             tcp_speed = float(torch.linalg.norm(nozzle_pos[0] - self.previous_nozzle_pos).item() / elapsed)
         self.previous_nozzle_pos = nozzle_pos[0].detach().clone()
-        spray_dir = quat_rotate(quat, (1.0, 0.0, 0.0))
+        spray_dir = quat_rotate(quat, SPRAY_AXIS_LOCAL)
         spray_dir = spray_dir / (torch.linalg.norm(spray_dir, dim=1, keepdim=True) + 1e-8)
 
         t, hit, hit_u, hit_v, denom = surface_metadata.project_ray_to_surface(self.env, nozzle_pos, spray_dir)
@@ -722,6 +824,7 @@ class PaintDebugVisualizer:
         for name, band in core_bands.items():
             self.last_metrics[f"{name}_missed"] = float((band < 0.25).float().mean().item() * 100.0)
             self.last_metrics[f"{name}_high"] = float((band > 1.0).float().mean().item() * 100.0)
+            self.last_metrics[f"{name}_overpaint"] = float((band > 1.25).float().mean().item() * 100.0)
             self.last_metrics[f"{name}_mean"] = float(band.mean().item())
         if corner_band.numel() > 0:
             self.last_metrics["corner_missed"] = float((corner_band < 0.25).float().mean().item() * 100.0)
@@ -758,6 +861,8 @@ class PaintDebugVisualizer:
         seams = meta.get("internal_seams", [])
         for key in ("missed", "high", "overpaint", "mean", "max"):
             self.last_metrics[f"seam0_{key}"] = 0.0
+        self.last_metrics["seam0_cells"] = 0
+        self.last_metrics["seam0_overpaint_cells"] = 0
         if not seams:
             return
 
@@ -780,11 +885,14 @@ class PaintDebugVisualizer:
             return
         if band.numel() == 0:
             return
+        overpaint_mask = band > 1.25
         self.last_metrics["seam0_missed"] = float((band < 0.25).float().mean().item() * 100.0)
         self.last_metrics["seam0_high"] = float((band > 1.0).float().mean().item() * 100.0)
-        self.last_metrics["seam0_overpaint"] = float((band > 1.25).float().mean().item() * 100.0)
+        self.last_metrics["seam0_overpaint"] = float(overpaint_mask.float().mean().item() * 100.0)
         self.last_metrics["seam0_mean"] = float(band.mean().item())
         self.last_metrics["seam0_max"] = float(band.max().item())
+        self.last_metrics["seam0_cells"] = int(band.numel())
+        self.last_metrics["seam0_overpaint_cells"] = int(overpaint_mask.sum().item())
 
     def _update_action_diagnostics(self):
         if args_cli.no_action_diagnostics:
@@ -825,9 +933,43 @@ class PaintDebugVisualizer:
             self.last_metrics["action_rmse"] = float(torch.sqrt(torch.mean(error[0].square()) + 1e-8).item())
             self.last_metrics["action_xyz_rmse"] = float(torch.sqrt(torch.mean(error[0, :3].square()) + 1e-8).item())
             self.last_metrics["action_rot_rmse"] = float(torch.sqrt(torch.mean(error[0, 3:5].square()) + 1e-8).item())
+            action_error_names = (
+                "action_move1_error",
+                "action_move2_error",
+                "action_move3_error",
+                "action_rot1_error",
+                "action_rot2_error",
+            )
+            for dim, name in enumerate(action_error_names[:dof]):
+                self.last_metrics[name] = float(error[0, dim].item())
             self.last_metrics["action_spray_abs"] = float(torch.abs(error[0, 5]).item()) if error.shape[1] > 5 else 0.0
             self.last_metrics["policy_spray_action"] = float(action[0, 5].item()) if action.shape[1] > 5 else 0.0
             self.last_metrics["expert_spray_action"] = float(desired[0, 5].item()) if desired.shape[1] > 5 else 0.0
+
+            if hasattr(self.env, "expert_surface_points"):
+                sensor = self.env.scene.sensors["spray_gun_sensor"]
+                nozzle_pos, quat = spray_tcp_from_sensor_data(sensor.data, self.env.scene.env_origins)
+                spray_dir = quat_rotate(quat, SPRAY_AXIS_LOCAL)
+                spray_dir = spray_dir / (torch.linalg.norm(spray_dir, dim=1, keepdim=True) + 1e-8)
+                _, _, hit_u, hit_v, _ = surface_metadata.project_ray_to_surface(
+                    self.env, nozzle_pos, spray_dir
+                )
+                expert_points = self.env.expert_surface_points.to(self.env.device)
+                target_surface = expert_points[step]
+                target_properties = surface_metadata.surface_properties_at(self.env, target_surface)
+                target_u = target_properties[4]
+                target_v = target_properties[5]
+                track_u_error = hit_u - target_u
+                track_v_error = hit_v - target_v
+                self.last_metrics["target_u_m"] = float(target_u[0].item())
+                self.last_metrics["target_v_m"] = float(target_v[0].item())
+                self.last_metrics["hit_u_m"] = float(hit_u[0].item())
+                self.last_metrics["hit_v_m"] = float(hit_v[0].item())
+                self.last_metrics["track_u_error_m"] = float(track_u_error[0].item())
+                self.last_metrics["track_v_error_m"] = float(track_v_error[0].item())
+                self.last_metrics["track_uv_error_m"] = float(
+                    torch.sqrt(track_u_error[0].square() + track_v_error[0].square()).item()
+                )
         except Exception as exc:
             if not getattr(self, "_action_diag_warned", False):
                 print(f"[WARN] Action diagnostics unavailable: {exc}")
@@ -897,6 +1039,10 @@ class PaintDebugVisualizer:
             "edge_u_max_core_high": self.last_metrics.get("edge_u_max_core_high", 0.0),
             "edge_v_min_core_high": self.last_metrics.get("edge_v_min_core_high", 0.0),
             "edge_v_max_core_high": self.last_metrics.get("edge_v_max_core_high", 0.0),
+            "edge_u_min_core_overpaint": self.last_metrics.get("edge_u_min_core_overpaint", 0.0),
+            "edge_u_max_core_overpaint": self.last_metrics.get("edge_u_max_core_overpaint", 0.0),
+            "edge_v_min_core_overpaint": self.last_metrics.get("edge_v_min_core_overpaint", 0.0),
+            "edge_v_max_core_overpaint": self.last_metrics.get("edge_v_max_core_overpaint", 0.0),
             "corner_missed": self.last_metrics.get("corner_missed", 0.0),
             "corner_high": self.last_metrics.get("corner_high", 0.0),
             "corner_mean": self.last_metrics.get("corner_mean", 0.0),
@@ -906,6 +1052,8 @@ class PaintDebugVisualizer:
             "seam0_overpaint": self.last_metrics.get("seam0_overpaint", 0.0),
             "seam0_mean": self.last_metrics.get("seam0_mean", 0.0),
             "seam0_max": self.last_metrics.get("seam0_max", 0.0),
+            "seam0_cells": self.last_metrics.get("seam0_cells", 0),
+            "seam0_overpaint_cells": self.last_metrics.get("seam0_overpaint_cells", 0),
             "painted_cv": self.last_metrics.get("painted_cv", 0.0),
             "p90_p10": self.last_metrics.get("p90_p10", 0.0),
             "median_band": self.last_metrics.get("median_band", 0.0),
@@ -915,9 +1063,21 @@ class PaintDebugVisualizer:
             "action_rmse": self.last_metrics.get("action_rmse", 0.0),
             "action_xyz_rmse": self.last_metrics.get("action_xyz_rmse", 0.0),
             "action_rot_rmse": self.last_metrics.get("action_rot_rmse", 0.0),
+            "action_move1_error": self.last_metrics.get("action_move1_error", 0.0),
+            "action_move2_error": self.last_metrics.get("action_move2_error", 0.0),
+            "action_move3_error": self.last_metrics.get("action_move3_error", 0.0),
+            "action_rot1_error": self.last_metrics.get("action_rot1_error", 0.0),
+            "action_rot2_error": self.last_metrics.get("action_rot2_error", 0.0),
             "policy_spray_action": self.last_metrics.get("policy_spray_action", 0.0),
             "expert_spray_action": self.last_metrics.get("expert_spray_action", 0.0),
             "action_spray_abs": self.last_metrics.get("action_spray_abs", 0.0),
+            "target_u_m": self.last_metrics.get("target_u_m", 0.0),
+            "target_v_m": self.last_metrics.get("target_v_m", 0.0),
+            "hit_u_m": self.last_metrics.get("hit_u_m", 0.0),
+            "hit_v_m": self.last_metrics.get("hit_v_m", 0.0),
+            "track_u_error_m": self.last_metrics.get("track_u_error_m", 0.0),
+            "track_v_error_m": self.last_metrics.get("track_v_error_m", 0.0),
+            "track_uv_error_m": self.last_metrics.get("track_uv_error_m", 0.0),
         }
         self.metrics_writer.writerow(row)
         self.metrics_csv_file.flush()
@@ -953,10 +1113,14 @@ class PaintDebugVisualizer:
             f"{self.last_metrics.get('edge_u_max_mean', 0.0):.2f}/"
             f"{self.last_metrics.get('edge_v_min_mean', 0.0):.2f}/"
             f"{self.last_metrics.get('edge_v_max_mean', 0.0):.2f}\n"
-            f"Edge high u-/u+/v-/v+: {self.last_metrics.get('edge_u_min_high', 0.0):.0f}/"
+            f"Edge >1.0 u-/u+/v-/v+: {self.last_metrics.get('edge_u_min_high', 0.0):.0f}/"
             f"{self.last_metrics.get('edge_u_max_high', 0.0):.0f}/"
             f"{self.last_metrics.get('edge_v_min_high', 0.0):.0f}/"
             f"{self.last_metrics.get('edge_v_max_high', 0.0):.0f} %\n"
+            f"Edge >1.25 u-/u+/v-/v+: {self.last_metrics.get('edge_u_min_overpaint', 0.0):.0f}/"
+            f"{self.last_metrics.get('edge_u_max_overpaint', 0.0):.0f}/"
+            f"{self.last_metrics.get('edge_v_min_overpaint', 0.0):.0f}/"
+            f"{self.last_metrics.get('edge_v_max_overpaint', 0.0):.0f} %\n"
             f"Painted CV: {self.last_metrics.get('painted_cv', 0.0):.2f}  "
             f"P90/P10: {self.last_metrics.get('p90_p10', 0.0):.2f}\n"
             f"Median band: {self.last_metrics.get('median_band', 0.0):.1f} %\n"
@@ -966,6 +1130,9 @@ class PaintDebugVisualizer:
             f"Action RMSE all/xyz/rot: {self.last_metrics.get('action_rmse', 0.0):.2f}/"
             f"{self.last_metrics.get('action_xyz_rmse', 0.0):.2f}/"
             f"{self.last_metrics.get('action_rot_rmse', 0.0):.2f}\n"
+            f"Track u/v/uv mm: {self.last_metrics.get('track_u_error_m', 0.0) * 1000.0:.1f}/"
+            f"{self.last_metrics.get('track_v_error_m', 0.0) * 1000.0:.1f}/"
+            f"{self.last_metrics.get('track_uv_error_m', 0.0) * 1000.0:.1f}\n"
             f"Spray action p/e/err: {self.last_metrics.get('policy_spray_action', 0.0):.2f}/"
             f"{self.last_metrics.get('expert_spray_action', 0.0):.2f}/"
             f"{self.last_metrics.get('action_spray_abs', 0.0):.2f}"

@@ -12,6 +12,10 @@ ACO 全局统筹规划器
   4. 在关节空间中缝合为一条连续轨迹
   5. 输出 global_trajectory.pt
 
+安全边界：本脚本属于旧式物理子块拼接流程，不支持同一连续网格上的概念
+曲率区域。遇到 continuous_piecewise_cylinder 时会拒绝执行，避免把区域
+过渡运动强制改写为全开喷涂。
+
 用法：
   python scripts/aco_global_planner.py --part_name <name>
 
@@ -107,6 +111,16 @@ def stitch_trajectories(global_meta, total_steps=300):
     简单策略：按顺序缝合（TSP 优化可在后续加入）。
     """
     subs = global_meta["sub_blocks"]
+    conceptual_regions = [
+        sub for sub in subs if sub.get("type") == "continuous_piecewise_cylinder"
+    ]
+    if conceptual_regions:
+        names = ", ".join(sub.get("sub_dir", "<unnamed>") for sub in conceptual_regions)
+        raise RuntimeError(
+            "aco_global_planner.py cannot stitch conceptual regions on one physical mesh: "
+            f"{names}. Use curvature_partition.json plus region_parameter_schedule.pt; "
+            "the accepted course geometry and spray_mask must remain unchanged."
+        )
     n = len(subs)
 
     print(f"[INFO] 子模块数: {n}")

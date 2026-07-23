@@ -60,7 +60,7 @@ import torch
 
 from envs.env_cfg import PaintingEnvCfg, PaintingSceneCfg, build_dynamic_board_constants
 from envs import surface_metadata
-from envs.gantry_kinematics import DEFAULT_KINEMATICS, nozzle_tcp_from_sensor_data
+from envs.gantry_kinematics import DEFAULT_KINEMATICS, spray_tcp_from_sensor_data
 from isaaclab.envs import ManagerBasedRLEnv
 
 
@@ -174,7 +174,7 @@ def main():
         frame6_pos_w = ray_data.pos_w
         sensor_quat_w = ray_data.quat_w
         frame6_pos_env = frame6_pos_w - env.scene.env_origins
-        nozzle_pos_env, _ = nozzle_tcp_from_sensor_data(ray_data, env.scene.env_origins)
+        nozzle_pos_env, _ = spray_tcp_from_sensor_data(ray_data, env.scene.env_origins)
         nozzle_pos_w = nozzle_pos_env + env.scene.env_origins
 
         x_axis_w = quat_rotate(sensor_quat_w, torch.tensor([1.0, 0.0, 0.0], device=env.device))

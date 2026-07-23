@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "block": "D:\\arm_project\\data\\blocks\\curved_surfaces\\cylinder_r3_r4_rows13_turn_pulse75_transition_v1",
+  "manifest": "D:\\arm_project\\data\\blocks\\curved_surfaces\\cylinder_r3_r4_rows13_turn_pulse75_transition_v1\\curvature_partition.json",
+  "course": "D:\\arm_project\\data\\blocks\\curved_surfaces\\cylinder_r3_r4_rows13_turn_pulse75_transition_v1\\optimized_aco_waypoints.pt",
+  "geometry_modified": false,
+  "spray_mask_modified": false,
+  "frame": {
+    "mode": "minus_dynamic_workpiece_pos",
+    "offset": [
+      1.5,
+      2.0,
+      1.0
+    ],
+    "inside_fraction": 1.0
+  },
+  "alignment": {
+    "all_waypoint_accuracy": 0.9748494509387177,
+    "spray_waypoint_accuracy": 0.9743879472693032,
+    "mismatch_count": 71,
+    "mismatch_boundary_distance_m": {
+      "mean": 0.005582582884963735,
+      "p90": 0.010047811175333715,
+      "max": 0.013041540847516813
+    },
+    "expected_switch_count": 1,
+    "predicted_switch_count": 3,
+    "switch_excess": 2,
+    "transition_offset_m": {
+      "mean": 0.01704462143269373,
+      "p90": 0.01704462143269373,
+      "max": 0.01704462143269373
+    },
+    "predicted_region_fraction": [
+      0.495926319518243,
+      0.504073680481757
+    ]
+  },
+  "decision": "READY_FOR_REGION_PARAMETER_SCHEDULING",
+  "reasons": []
+}

@@ -1,8 +1,9 @@
 """Shared parametric-surface helpers for static and dynamic workpieces.
 
-Plane and low-curvature cylinder patches share the same ``(u, v)`` paint-grid
-coordinates.  Keeping geometry behind this module prevents rewards, safety
-checks, observations, and visualization from silently using different surfaces.
+Plane, cylinder, and continuous piecewise-cylinder patches share the same
+``(u, v)`` paint-grid coordinates. Keeping geometry behind this module prevents
+rewards, safety checks, observations, and visualization from silently using
+different surfaces.
 """
 
 import torch
@@ -132,6 +133,25 @@ def surface_metadata_from_block_info(info, workpiece_pos=(0.0, 2.0, 0.0)):
                 "cylinder_angle_max": float(info.get("cylinder_angle_max", 0.25)),
             }
         )
+    elif meta["surface_mode"] == "piecewise_cylinder":
+        branches = []
+        for branch in info.get("piecewise_cylinders", []):
+            axis_point_local = [float(v) for v in branch["axis_point"]]
+            branches.append(
+                {
+                    "axis_point": [
+                        float(workpiece_pos[i] + axis_point_local[i]) for i in range(3)
+                    ],
+                    "axis": _normalize_list(branch.get("axis", tangent_u)),
+                    "radius": float(branch["radius"]),
+                    "v_min": float(branch["v_min"]),
+                    "v_max": float(branch["v_max"]),
+                    "reference_v": float(branch.get("reference_v", 0.0)),
+                }
+            )
+        if len(branches) < 2:
+            raise ValueError("piecewise_cylinder requires at least two cylinder branches.")
+        meta["piecewise_cylinders"] = branches
     return meta
 
 
@@ -187,9 +207,82 @@ def surface_mode(env):
     return str(get_surface_metadata(env).get("surface_mode", "plane"))
 
 
+def is_curved_surface(env):
+    return surface_mode(env) in {"cylinder", "piecewise_cylinder"}
+
+
 def _expand_axis(axis, reference):
     shape = [1] * (reference.ndim - 1) + [3]
     return axis.reshape(shape)
+
+
+def _select_scalar_branch(values, branch_index):
+    stacked = torch.stack(values, dim=-1)
+    return torch.gather(stacked, -1, branch_index.unsqueeze(-1)).squeeze(-1)
+
+
+def _select_vector_branch(values, branch_index):
+    stacked = torch.stack(values, dim=-2)
+    gather_index = branch_index.unsqueeze(-1).unsqueeze(-1).expand(*branch_index.shape, 1, stacked.shape[-1])
+    return torch.gather(stacked, -2, gather_index).squeeze(-2)
+
+
+def _piecewise_branch_geometry(env, pos):
+    """Return constrained closest-point candidates for each circular branch."""
+    meta = get_surface_metadata(env)
+    outward_ref = -surface_normal(env).to(dtype=pos.dtype)
+    tangent_v_ref = _tensor(meta["tangent_v"], env.device).to(dtype=pos.dtype)
+    tangent_v_ref = tangent_v_ref / (torch.linalg.norm(tangent_v_ref) + 1e-8)
+
+    candidates = []
+    for branch in meta["piecewise_cylinders"]:
+        axis_point = _tensor(branch["axis_point"], env.device).to(dtype=pos.dtype)
+        axis = _tensor(branch["axis"], env.device).to(dtype=pos.dtype)
+        axis = axis / (torch.linalg.norm(axis) + 1e-8)
+        radius = float(branch["radius"])
+        reference_v = float(branch.get("reference_v", 0.0))
+
+        axis_b = _expand_axis(axis, pos)
+        point_b = _expand_axis(axis_point, pos)
+        rel = pos - point_b
+        coord_u = torch.sum(rel * axis_b, dim=-1)
+        radial = rel - coord_u.unsqueeze(-1) * axis_b
+        radial_norm = torch.linalg.norm(radial, dim=-1, keepdim=True)
+        outward_default = _expand_axis(outward_ref, pos).expand_as(pos)
+        radial_outward = torch.where(
+            radial_norm > 1e-8,
+            radial / torch.clamp(radial_norm, min=1e-8),
+            outward_default,
+        )
+        sin_theta = torch.sum(radial_outward * _expand_axis(tangent_v_ref, pos), dim=-1)
+        cos_theta = torch.sum(radial_outward * _expand_axis(outward_ref, pos), dim=-1)
+        raw_v = reference_v + radius * torch.atan2(sin_theta, cos_theta)
+        coord_v = torch.clamp(raw_v, min=float(branch["v_min"]), max=float(branch["v_max"]))
+        theta = (coord_v - reference_v) / radius
+        outward = (
+            torch.cos(theta).unsqueeze(-1) * outward_default
+            + torch.sin(theta).unsqueeze(-1) * _expand_axis(tangent_v_ref, pos)
+        )
+        closest = point_b + coord_u.unsqueeze(-1) * axis_b + radius * outward
+        delta = pos - closest
+        distance = torch.linalg.norm(delta, dim=-1)
+        signed = torch.sum(delta * outward, dim=-1)
+        tangent_v = torch.cross(outward, axis_b.expand_as(pos), dim=-1)
+        tangent_v = tangent_v / (torch.linalg.norm(tangent_v, dim=-1, keepdim=True) + 1e-8)
+        candidates.append(
+            {
+                "closest": closest,
+                "normal": -outward,
+                "tangent_u": axis_b.expand_as(pos),
+                "tangent_v": tangent_v,
+                "coord_u": coord_u,
+                "coord_v": coord_v,
+                "signed": signed,
+                "distance": distance,
+                "curvature": torch.full_like(coord_v, 1.0 / radius),
+            }
+        )
+    return candidates
 
 
 def surface_properties_at(env, pos):
@@ -198,7 +291,8 @@ def surface_properties_at(env, pos):
     ``pos`` may be ``[N, 3]`` or an arbitrary ``[..., 3]`` tensor. Curvatures
     are magnitudes in 1/m; the cylinder uses ``k_u=0`` and ``k_v=1/R``.
     """
-    if surface_mode(env) != "cylinder":
+    mode = surface_mode(env)
+    if mode not in {"cylinder", "piecewise_cylinder"}:
         center = surface_center(env)
         normal = surface_normal(env)
         u_axis, v_axis = surface_frame(env)
@@ -213,6 +307,21 @@ def surface_properties_at(env, pos):
         coord_v = torch.sum(rel * v_b, dim=-1)
         curvature = torch.zeros((*pos.shape[:-1], 2), device=pos.device, dtype=pos.dtype)
         return closest, normal_b.expand_as(pos), u_b, v_b, coord_u, coord_v, signed, curvature
+
+    if mode == "piecewise_cylinder":
+        candidates = _piecewise_branch_geometry(env, pos)
+        branch_index = torch.argmin(torch.stack([item["distance"] for item in candidates], dim=-1), dim=-1)
+        closest = _select_vector_branch([item["closest"] for item in candidates], branch_index)
+        normal = _select_vector_branch([item["normal"] for item in candidates], branch_index)
+        tangent_u = _select_vector_branch([item["tangent_u"] for item in candidates], branch_index)
+        tangent_v = _select_vector_branch([item["tangent_v"] for item in candidates], branch_index)
+        coord_u = _select_scalar_branch([item["coord_u"] for item in candidates], branch_index)
+        coord_v = _select_scalar_branch([item["coord_v"] for item in candidates], branch_index)
+        signed = _select_scalar_branch([item["signed"] for item in candidates], branch_index)
+        curvature_v = _select_scalar_branch([item["curvature"] for item in candidates], branch_index)
+        curvature = torch.zeros((*pos.shape[:-1], 2), device=pos.device, dtype=pos.dtype)
+        curvature[..., 1] = curvature_v
+        return closest, normal, tangent_u, tangent_v, coord_u, coord_v, signed, curvature
 
     meta = get_surface_metadata(env)
     axis_point = _tensor(meta["cylinder_axis_point"], env.device).to(dtype=pos.dtype)
@@ -275,12 +384,37 @@ def surface_point_from_uv(env, coord_u, coord_v):
     coord_u = torch.as_tensor(coord_u, device=env.device, dtype=torch.float32)
     coord_v = torch.as_tensor(coord_v, device=env.device, dtype=torch.float32)
     coord_u, coord_v = torch.broadcast_tensors(coord_u, coord_v)
-    if surface_mode(env) != "cylinder":
+    mode = surface_mode(env)
+    if mode not in {"cylinder", "piecewise_cylinder"}:
         center = surface_center(env)
         u_axis, v_axis = surface_frame(env)
         return center + coord_u.unsqueeze(-1) * u_axis + coord_v.unsqueeze(-1) * v_axis
 
     meta = get_surface_metadata(env)
+    if mode == "piecewise_cylinder":
+        outward_ref = -surface_normal(env)
+        tangent_v_ref = _tensor(meta["tangent_v"], env.device)
+        tangent_v_ref = tangent_v_ref / (torch.linalg.norm(tangent_v_ref) + 1e-8)
+        candidates = []
+        range_distances = []
+        for branch in meta["piecewise_cylinders"]:
+            radius = float(branch["radius"])
+            reference_v = float(branch.get("reference_v", 0.0))
+            axis_point = _tensor(branch["axis_point"], env.device)
+            axis = _tensor(branch["axis"], env.device)
+            axis = axis / (torch.linalg.norm(axis) + 1e-8)
+            theta = (coord_v - reference_v) / radius
+            outward = (
+                torch.cos(theta).unsqueeze(-1) * outward_ref
+                + torch.sin(theta).unsqueeze(-1) * tangent_v_ref
+            )
+            candidates.append(axis_point + coord_u.unsqueeze(-1) * axis + radius * outward)
+            below = torch.clamp(float(branch["v_min"]) - coord_v, min=0.0)
+            above = torch.clamp(coord_v - float(branch["v_max"]), min=0.0)
+            range_distances.append(below + above)
+        branch_index = torch.argmin(torch.stack(range_distances, dim=-1), dim=-1)
+        return _select_vector_branch(candidates, branch_index)
+
     axis_point = _tensor(meta["cylinder_axis_point"], env.device)
     axis = _tensor(meta["cylinder_axis"], env.device)
     axis = axis / (torch.linalg.norm(axis) + 1e-8)
@@ -298,7 +432,55 @@ def signed_distance_to_surface(env, pos):
 
 
 def project_ray_to_surface(env, origin, direction, min_denom=1e-4):
-    if surface_mode(env) == "cylinder":
+    mode = surface_mode(env)
+    if mode == "piecewise_cylinder":
+        meta = get_surface_metadata(env)
+        outward_ref = -surface_normal(env).to(dtype=origin.dtype)
+        tangent_v_ref = _tensor(meta["tangent_v"], env.device).to(dtype=origin.dtype)
+        tangent_v_ref = tangent_v_ref / (torch.linalg.norm(tangent_v_ref) + 1e-8)
+        branch_t = []
+        for branch in meta["piecewise_cylinders"]:
+            axis_point = _tensor(branch["axis_point"], env.device).to(dtype=origin.dtype)
+            axis = _tensor(branch["axis"], env.device).to(dtype=origin.dtype)
+            axis = axis / (torch.linalg.norm(axis) + 1e-8)
+            radius = float(branch["radius"])
+            reference_v = float(branch.get("reference_v", 0.0))
+            rel = origin - axis_point.unsqueeze(0)
+            rel_perp = rel - torch.sum(rel * axis.unsqueeze(0), dim=1, keepdim=True) * axis.unsqueeze(0)
+            dir_perp = direction - torch.sum(direction * axis.unsqueeze(0), dim=1, keepdim=True) * axis.unsqueeze(0)
+            qa = torch.sum(dir_perp.square(), dim=1)
+            qb = 2.0 * torch.sum(rel_perp * dir_perp, dim=1)
+            qc = torch.sum(rel_perp.square(), dim=1) - radius * radius
+            discriminant = qb.square() - 4.0 * qa * qc
+            sqrt_disc = torch.sqrt(torch.clamp(discriminant, min=0.0))
+            denom_q = torch.clamp(2.0 * qa, min=1e-8)
+            roots = torch.stack([(-qb - sqrt_disc) / denom_q, (-qb + sqrt_disc) / denom_q], dim=1)
+            hits = origin.unsqueeze(1) + roots.unsqueeze(-1) * direction.unsqueeze(1)
+            hit_rel = hits - axis_point
+            hit_axis = torch.sum(hit_rel * axis, dim=-1, keepdim=True) * axis
+            radial = hit_rel - hit_axis
+            radial = radial / (torch.linalg.norm(radial, dim=-1, keepdim=True) + 1e-8)
+            sin_theta = torch.sum(radial * tangent_v_ref, dim=-1)
+            cos_theta = torch.sum(radial * outward_ref, dim=-1)
+            hit_v = reference_v + radius * torch.atan2(sin_theta, cos_theta)
+            valid = (
+                (qa > 1e-8).unsqueeze(1)
+                & (discriminant >= 0.0).unsqueeze(1)
+                & (roots > 1e-5)
+                & (hit_v >= float(branch["v_min"]) - 1e-5)
+                & (hit_v <= float(branch["v_max"]) + 1e-5)
+            )
+            branch_t.append(torch.min(torch.where(valid, roots, torch.full_like(roots, float("inf"))), dim=1).values)
+        stacked_t = torch.stack(branch_t, dim=1)
+        t = torch.min(stacked_t, dim=1).values
+        valid_hit = torch.isfinite(t)
+        t = torch.where(valid_hit, t, torch.full_like(t, -1.0))
+        hit = origin + t.unsqueeze(1) * direction
+        props = surface_properties_at(env, hit)
+        denom = torch.sum(direction * props[1], dim=1)
+        return t, hit, props[4], props[5], denom
+
+    if mode == "cylinder":
         meta = get_surface_metadata(env)
         axis_point = _tensor(meta["cylinder_axis_point"], env.device)
         axis = _tensor(meta["cylinder_axis"], env.device)

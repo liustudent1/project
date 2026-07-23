@@ -28,6 +28,8 @@ from isaaclab.app import AppLauncher
 parser = argparse.ArgumentParser(description="训练 5 自由度工业喷涂机器人")
 parser.add_argument("--max_iterations", type=int, default=None,
                     help="覆盖默认训练代数。用于快速测试 (如 --max_iterations 10)")
+parser.add_argument("--save_interval", type=int, default=None,
+                    help="覆盖 PPO checkpoint 保存间隔。短程保护性训练建议 5。")
 parser.add_argument("--block", type=str, default=None,
                     help="动态工件 block 名称 (支持 global_meta.json 分层训练)")
 parser.add_argument("--num_envs", type=int, default=8192,
@@ -80,6 +82,8 @@ parser.add_argument("--require_contained_footprint", action="store_true",
                     help="要求完整喷幅足迹都落在当前板面内，否则该步喷涂判为无效。")
 parser.add_argument("--footprint_containment_margin", type=float, default=None,
                     help="完整喷幅足迹内收安全余量，单位 m。默认 0。")
+parser.add_argument("--cell_centered_paint_grid", action="store_true",
+                    help="使用有限面积单元中心评估漆膜，避免把精确几何边界端点当作完整网格单元。")
 parser.add_argument("--edge_low_reward_band_fraction", type=float, default=None,
                     help="边缘低价值带宽度，按喷幅半径比例。0.5 表示半个喷幅半径。")
 parser.add_argument("--edge_reward_scale", type=float, default=None,
@@ -132,6 +136,16 @@ parser.add_argument("--bc_warmup_replay_batch_size", type=int, default=512,
                     help="BC replay pass 的 minibatch 大小。")
 parser.add_argument("--bc_spray_on_sample_weight", type=float, default=1.0,
                     help="BC 中喷涂 ON 样本的额外权重。用于防止入口/边缘喷涂样本被长轨迹平均掉。")
+parser.add_argument("--bc_spray_head_only", action="store_true",
+                    help="BC 仅更新 actor 最后一层的喷枪输出行，冻结共享层和运动输出，避免开关校正破坏已有轨迹。")
+parser.add_argument("--bc_motion_head_only", action="store_true",
+                    help="BC 仅更新 actor 最后一层的运动输出行，冻结共享层和喷枪输出，避免局部轨迹校正破坏开关策略。")
+parser.add_argument("--bc_motion_head_dims", type=int, nargs="+", default=None,
+                    help="配合 --bc_motion_head_only 只训练指定运动动作维，范围 0-4；默认训练全部五个运动维。")
+parser.add_argument("--bc_spray_transition_window", type=int, default=0,
+                    help="BC 中围绕专家喷枪 ON/OFF 切换点加权的前后窗口步数。0 表示只加权切换点相邻样本。")
+parser.add_argument("--bc_spray_transition_weight", type=float, default=1.0,
+                    help="BC 中专家喷枪 ON/OFF 切换窗口的样本权重。1 表示关闭切换加权。")
 parser.add_argument("--bc_entry_focus_fraction", type=float, default=0.0,
                     help="BC 中轨迹前多少比例视为入口重点段。0 表示关闭入口加权。")
 parser.add_argument("--bc_entry_focus_weight", type=float, default=1.0,
@@ -164,6 +178,14 @@ parser.add_argument("--interactive", action="store_true",
                     help="启用旧版交互式选择训练模式。默认关闭，便于批量训练。")
 AppLauncher.add_app_launcher_args(parser)
 args_cli = parser.parse_args()
+if args_cli.bc_spray_head_only and args_cli.bc_motion_head_only:
+    raise ValueError("--bc_spray_head_only 与 --bc_motion_head_only 不能同时启用。")
+if args_cli.bc_motion_head_dims is not None:
+    invalid_motion_dims = [dim for dim in args_cli.bc_motion_head_dims if dim < 0 or dim > 4]
+    if invalid_motion_dims:
+        raise ValueError(f"--bc_motion_head_dims 仅接受 0-4，收到: {invalid_motion_dims}")
+    if not args_cli.bc_motion_head_only:
+        raise ValueError("--bc_motion_head_dims 需要同时启用 --bc_motion_head_only。")
 print(
     "[INFO] train.py 参数已解析: "
     f"block={args_cli.block}, num_envs={args_cli.num_envs}, "
@@ -197,6 +219,8 @@ if args_cli.require_contained_footprint:
     os.environ["PAINTING_REQUIRE_CONTAINED_FOOTPRINT"] = "1"
 if args_cli.footprint_containment_margin is not None:
     os.environ["PAINTING_FOOTPRINT_CONTAINMENT_MARGIN"] = str(float(args_cli.footprint_containment_margin))
+if args_cli.cell_centered_paint_grid:
+    os.environ["PAINTING_CELL_CENTERED_GRID"] = "1"
 if args_cli.edge_low_reward_band_fraction is not None:
     os.environ["PAINTING_EDGE_LOW_REWARD_BAND_FRACTION"] = str(float(args_cli.edge_low_reward_band_fraction))
 if args_cli.edge_reward_scale is not None:
@@ -262,7 +286,7 @@ def get_ppo_cfg():
         "seed": 42,
         "num_steps_per_env": 100,
         "max_iterations": 1500,
-        "save_interval": 50,
+        "save_interval": 50 if args_cli.save_interval is None else max(1, int(args_cli.save_interval)),
         "experiment_name": "painting_robot",
         "empirical_normalization": False,
         "obs_groups": {"policy": ["policy"], "critic": ["policy"]},
@@ -722,6 +746,22 @@ def _bc_loss_weights(raw_env, target_actions, action_weights):
         spray_on = target_actions[:, 5] > 0.0
         weights = torch.where(spray_on, weights * spray_weight, weights)
 
+    transition_weight = max(1.0, float(args_cli.bc_spray_transition_weight))
+    if transition_weight > 1.0 and hasattr(raw_env, "expert_spray_mask"):
+        spray_mask = raw_env.expert_spray_mask.to(target_actions.device).bool().flatten()
+        if spray_mask.numel() > 1:
+            transitions = torch.zeros_like(spray_mask)
+            changed = spray_mask[1:] != spray_mask[:-1]
+            transitions[1:] |= changed
+            transitions[:-1] |= changed
+            transition_window = max(0, int(args_cli.bc_spray_transition_window))
+            transition_focus = transitions.clone()
+            for offset in range(1, transition_window + 1):
+                transition_focus[offset:] |= transitions[:-offset]
+                transition_focus[:-offset] |= transitions[offset:]
+            focus = transition_focus[expert_step.clamp(0, spray_mask.numel() - 1)]
+            weights = torch.where(focus, weights * transition_weight, weights)
+
     entry_fraction = max(0.0, min(1.0, float(args_cli.bc_entry_focus_fraction)))
     entry_weight = max(1.0, float(args_cli.bc_entry_focus_weight))
     if entry_fraction > 0.0 and entry_weight > 1.0 and hasattr(raw_env, "trajectory_progress_buf"):
@@ -780,6 +820,13 @@ def _bc_weighted_loss(error, loss_weights):
     return torch.sum(error.square() * loss_weights) / torch.clamp(loss_weights.sum(), min=1e-6)
 
 
+def _last_actor_linear(actor):
+    linear_layers = [module for module in actor.modules() if isinstance(module, torch.nn.Linear)]
+    if not linear_layers or linear_layers[-1].out_features < 6:
+        raise RuntimeError("BC head-only 需要 actor 最后一层至少输出 6 维动作。")
+    return linear_layers[-1]
+
+
 def behavior_clone_warmup(runner, env, raw_env, log_dir: str | None):
     """Supervised actor warmup before PPO.
 
@@ -797,13 +844,34 @@ def behavior_clone_warmup(runner, env, raw_env, log_dir: str | None):
         raise RuntimeError("找不到可用于 BC warmup 的 actor_critic。")
 
     actor_critic.train()
-    optimizer = torch.optim.Adam(actor_critic.actor.parameters(), lr=float(args_cli.bc_warmup_lr))
+    original_requires_grad = {
+        parameter: parameter.requires_grad for parameter in actor_critic.actor.parameters()
+    }
+    head_only = args_cli.bc_spray_head_only or args_cli.bc_motion_head_only
+    if head_only:
+        spray_head = _last_actor_linear(actor_critic.actor)
+        for parameter in actor_critic.actor.parameters():
+            parameter.requires_grad_(False)
+        spray_head.weight.requires_grad_(True)
+        if spray_head.bias is not None:
+            spray_head.bias.requires_grad_(True)
+        optimizer_parameters = list(spray_head.parameters())
+    else:
+        optimizer_parameters = list(actor_critic.actor.parameters())
+    optimizer = torch.optim.Adam(optimizer_parameters, lr=float(args_cli.bc_warmup_lr))
     rotary_weight = float(os.environ.get("PAINTING_EXPERT_ROTARY_ACTION_WEIGHT", "2.0"))
     spray_weight = float(os.environ.get("PAINTING_EXPERT_SPRAY_ACTION_WEIGHT", "3.0"))
     action_weights = torch.tensor(
         [1.0, 1.0, 1.0, rotary_weight, rotary_weight, spray_weight],
         device=raw_env.device,
     )
+    if args_cli.bc_spray_head_only:
+        action_weights[:5] = 0.0
+    elif args_cli.bc_motion_head_only:
+        selected_motion_dims = args_cli.bc_motion_head_dims or list(range(5))
+        motion_mask = torch.zeros_like(action_weights)
+        motion_mask[selected_motion_dims] = action_weights[selected_motion_dims]
+        action_weights = motion_mask
     log_interval = max(1, int(args_cli.bc_warmup_log_interval))
     replay_passes = max(0, int(args_cli.bc_warmup_replay_passes))
     replay_envs = max(1, int(args_cli.bc_warmup_replay_envs))
@@ -821,6 +889,10 @@ def behavior_clone_warmup(runner, env, raw_env, log_dir: str | None):
         f"num_envs={raw_env.num_envs}, replay_passes={replay_passes}, "
         f"safe_spray_margin={float(args_cli.bc_safe_spray_margin) if args_cli.bc_safe_spray_margin is not None else float(os.environ.get('PAINTING_FOOTPRINT_CONTAINMENT_MARGIN', '0.0')):.4f}, "
         f"spray_sample_w={max(1.0, float(args_cli.bc_spray_on_sample_weight)):.2f}, "
+        f"spray_head_only={bool(args_cli.bc_spray_head_only)}, "
+        f"motion_head_only={bool(args_cli.bc_motion_head_only)}, "
+        f"motion_head_dims={args_cli.bc_motion_head_dims or list(range(5)) if args_cli.bc_motion_head_only else []}, "
+        f"spray_transition=+/-{max(0, int(args_cli.bc_spray_transition_window))}x{max(1.0, float(args_cli.bc_spray_transition_weight)):.2f}, "
         f"entry_focus={max(0.0, min(1.0, float(args_cli.bc_entry_focus_fraction))):.2f}x{max(1.0, float(args_cli.bc_entry_focus_weight)):.2f}, "
         f"rollin_start={rollin_start}, rollin_blend={rollin_blend:.2f}, "
         f"recovery_motion_w={max(1.0, float(args_cli.bc_recovery_motion_weight)):.2f}, "
@@ -845,7 +917,7 @@ def behavior_clone_warmup(runner, env, raw_env, log_dir: str | None):
 
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
-        torch.nn.utils.clip_grad_norm_(actor_critic.actor.parameters(), 1.0)
+        torch.nn.utils.clip_grad_norm_(optimizer_parameters, 1.0)
         optimizer.step()
 
         with torch.inference_mode():
@@ -901,7 +973,7 @@ def behavior_clone_warmup(runner, env, raw_env, log_dir: str | None):
 
                 optimizer.zero_grad(set_to_none=True)
                 loss.backward()
-                torch.nn.utils.clip_grad_norm_(actor_critic.actor.parameters(), 1.0)
+                torch.nn.utils.clip_grad_norm_(optimizer_parameters, 1.0)
                 optimizer.step()
 
                 loss_sum += float(loss.item())
@@ -916,6 +988,9 @@ def behavior_clone_warmup(runner, env, raw_env, log_dir: str | None):
                 f"spray_abs={spray_sum / max(1, batch_count):.3f}",
                 flush=True,
             )
+
+    for parameter, requires_grad in original_requires_grad.items():
+        parameter.requires_grad_(requires_grad)
 
     if args_cli.bc_warmup_save and log_dir is not None:
         os.makedirs(log_dir, exist_ok=True)

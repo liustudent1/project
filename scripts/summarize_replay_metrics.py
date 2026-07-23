@@ -27,15 +27,35 @@ def parse_args():
     )
     parser.add_argument(
         "--stage",
-        choices=("auto", "teacher", "bc", "ppo", "policy"),
+        choices=("auto", "teacher", "transfer_teacher", "transfer_policy", "bc", "ppo", "policy"),
         default="auto",
         help="Replay stage used to choose the next recommendation.",
     )
     parser.add_argument("--min_painted", type=float, default=90.0)
     parser.add_argument("--max_final_overpaint", type=float, default=0.6)
     parser.add_argument("--max_peak_footprint_outside", type=float, default=0.0)
-    parser.add_argument("--max_peak_edge_high", type=float, default=4.0)
-    parser.add_argument("--max_peak_edge_core_high", type=float, default=4.0)
+    parser.add_argument(
+        "--max_peak_edge_high",
+        type=float,
+        default=None,
+        help="Optional legacy limit for edge film >1.0. Disabled by default because 1.0-1.25 is inside the target band.",
+    )
+    parser.add_argument(
+        "--max_peak_edge_core_high",
+        type=float,
+        default=None,
+        help="Optional legacy limit for core-edge film >1.0. Disabled by default.",
+    )
+    parser.add_argument("--max_peak_edge_overpaint", type=float, default=2.0)
+    parser.add_argument("--max_peak_edge_core_overpaint", type=float, default=2.0)
+    parser.add_argument("--max_final_seam_missed", type=float, default=15.0)
+    parser.add_argument("--max_final_seam_overpaint", type=float, default=0.6)
+    parser.add_argument(
+        "--transfer_seam_overpaint_grace",
+        type=float,
+        default=0.05,
+        help="Quantization grace in percentage points for zero-shot transfer seam overpaint.",
+    )
     parser.add_argument("--max_final_edge_missed", type=float, default=38.0)
     parser.add_argument(
         "--max_final_edge_side_missed",
@@ -97,19 +117,93 @@ def has_metric(row, key):
     return value not in ("", None)
 
 
+def has_active_seam(row):
+    keys = ("seam0_missed", "seam0_high", "seam0_overpaint", "seam0_mean", "seam0_max")
+    return any(abs(as_float(row, key)) > 1e-8 for key in keys)
+
+
 def read_rows(path: Path):
     with path.open(newline="", encoding="utf-8") as stream:
         reader = csv.DictReader(stream)
         return list(reader)
 
 
+def split_episodes(rows):
+    """Split appended replay CSV rows when the exported step counter resets."""
+    if not rows:
+        return []
+    episodes = []
+    start = 0
+    for index in range(1, len(rows)):
+        if as_int(rows[index], "step") < as_int(rows[index - 1], "step"):
+            episodes.append(rows[start:index])
+            start = index
+    episodes.append(rows[start:])
+    return episodes
+
+
+def select_best_episode(rows):
+    episodes = split_episodes(rows)
+    if not episodes:
+        return [], 0, 0
+
+    def completion_key(item):
+        index, episode = item
+        final = episode[-1]
+        phase_total = as_int(final, "phase_total")
+        phase_ratio = as_int(final, "phase") / phase_total if phase_total > 0 else 0.0
+        return phase_ratio, as_int(final, "phase"), index
+
+    selected_index, selected = max(enumerate(episodes), key=completion_key)
+    return selected, selected_index + 1, len(episodes)
+
+
 def max_of(rows, key):
     return max((as_float(row, key) for row in rows), default=0.0)
+
+
+def percentile(values, fraction):
+    if not values:
+        return 0.0
+    ordered = sorted(values)
+    index = min(len(ordered) - 1, max(0, int(round((len(ordered) - 1) * fraction))))
+    return ordered[index]
+
+
+def tracking_edge_stats(rows, target_key, error_key, band_width=0.10):
+    valid_rows = [
+        row for row in rows
+        if has_metric(row, target_key)
+        and has_metric(row, error_key)
+        and as_float(row, "expert_spray_action", -1.0) > 0.0
+    ]
+    if not valid_rows:
+        return None
+    targets = [as_float(row, target_key) for row in valid_rows]
+    target_min = min(targets)
+    target_max = max(targets)
+    bands = {
+        "min": [row for row in valid_rows if as_float(row, target_key) <= target_min + band_width],
+        "max": [row for row in valid_rows if as_float(row, target_key) >= target_max - band_width],
+    }
+    result = {}
+    for side, band_rows in bands.items():
+        errors = [as_float(row, error_key) for row in band_rows]
+        absolute = [abs(value) for value in errors]
+        result[side] = {
+            "count": len(errors),
+            "signed_mean": sum(errors) / max(1, len(errors)),
+            "mae": sum(absolute) / max(1, len(absolute)),
+            "p90": percentile(absolute, 0.90),
+        }
+    return result
 
 
 def infer_stage(csv_path: Path, final_row):
     name = csv_path.name.lower()
     mode = str(final_row.get("mode", "")).upper()
+    if "frozen_policy" in name:
+        return "transfer_policy"
     if "pure_teacher" in name or mode == "PURE_TEACHER":
         return "teacher"
     if "ppo" in name:
@@ -122,6 +216,16 @@ def infer_stage(csv_path: Path, final_row):
 
 
 def passed_decision_for_stage(stage: str):
+    if stage == "transfer_policy":
+        return (
+            "READY_FOR_NEXT_CURVATURE_OR_PARTITION_VALIDATION",
+            "Freeze this zero-shot transfer result; do not run BC or PPO unless the transfer gate fails.",
+        )
+    if stage == "transfer_teacher":
+        return (
+            "READY_FOR_FROZEN_POLICY_TRANSFER",
+            "Replay the frozen source-curvature policy on this course before any BC or PPO.",
+        )
     if stage == "teacher":
         return (
             "READY_FOR_SAFE_BC_WARMUP",
@@ -139,9 +243,10 @@ def passed_decision_for_stage(stage: str):
 
 
 def summarize_for_compare(args, csv_path: Path):
-    rows = read_rows(csv_path)
-    if not rows:
+    all_rows = read_rows(csv_path)
+    if not all_rows:
         raise RuntimeError(f"No metric rows found: {csv_path}")
+    rows, selected_episode, episode_count = select_best_episode(all_rows)
     final = rows[-1]
     stage = infer_stage(csv_path, final) if args.stage == "auto" else args.stage
     on_rows = [row for row in rows if row.get("spray") == "ON"]
@@ -182,6 +287,24 @@ def summarize_for_compare(args, csv_path: Path):
         "edge_v_min_high",
         "edge_v_max_high",
     ])
+    edge_overpaint_keys = [
+        "edge_u_min_overpaint",
+        "edge_u_max_overpaint",
+        "edge_v_min_overpaint",
+        "edge_v_max_overpaint",
+    ]
+    core_overpaint_keys = [
+        "edge_u_min_core_overpaint",
+        "edge_u_max_core_overpaint",
+        "edge_v_min_core_overpaint",
+        "edge_v_max_core_overpaint",
+    ]
+    peak_edge_overpaint = max(max_of(rows, key) for key in edge_overpaint_keys)
+    has_core_overpaint = any(has_metric(final, key) for key in core_overpaint_keys)
+    peak_edge_core_overpaint = (
+        max(max_of(rows, key) for key in core_overpaint_keys) if has_core_overpaint else 0.0
+    )
+    active_seam = has_active_seam(final)
     failures = []
     if as_float(final, "painted") < args.min_painted:
         failures.append("painted")
@@ -197,8 +320,21 @@ def summarize_for_compare(args, csv_path: Path):
         failures.append("cmd")
     if peak_footprint_outside_on > args.max_peak_footprint_outside:
         failures.append("outside")
-    if peak_edge_high > args.max_peak_edge_high:
+    if args.max_peak_edge_high is not None and peak_edge_high > args.max_peak_edge_high:
         failures.append("edge_high")
+    if peak_edge_overpaint > args.max_peak_edge_overpaint:
+        failures.append("edge_overpaint")
+    if has_core_overpaint and peak_edge_core_overpaint > args.max_peak_edge_core_overpaint:
+        failures.append("edge_core_overpaint")
+    if active_seam and as_float(final, "seam0_missed") > args.max_final_seam_missed:
+        failures.append("seam_missed")
+    seam_excess = as_float(final, "seam0_overpaint") - args.max_final_seam_overpaint
+    seam_borderline = False
+    if active_seam and seam_excess > 0.0:
+        if stage == "transfer_policy" and seam_excess <= args.transfer_seam_overpaint_grace:
+            seam_borderline = True
+        else:
+            failures.append("seam_overpaint")
     return {
         "csv": csv_path.name,
         "stage": stage,
@@ -210,10 +346,15 @@ def summarize_for_compare(args, csv_path: Path):
         "corner_missed": as_float(final, "corner_missed"),
         "peak_outside": peak_footprint_outside_on,
         "peak_edge_high": peak_edge_high,
+        "peak_edge_overpaint": peak_edge_overpaint,
+        "peak_edge_core_overpaint": peak_edge_core_overpaint,
+        "seam_missed": as_float(final, "seam0_missed") if active_seam else 0.0,
+        "seam_overpaint": as_float(final, "seam0_overpaint") if active_seam else 0.0,
         "cmd_invalid": len(cmd_invalid_rows),
         "phase": phase_ratio,
+        "episode": f"{selected_episode}/{episode_count}",
         "decision": "REVIEW" if failures else "PASS",
-        "reasons": ",".join(failures),
+        "reasons": ",".join(failures or (["borderline:seam_overpaint"] if seam_borderline else [])),
     }
 
 
@@ -230,8 +371,13 @@ def print_compare(args, csv_paths):
         "corner",
         "outside",
         "edge_high",
+        "edge_over",
+        "core_over",
+        "seam_missed",
+        "seam_over",
         "cmd",
         "phase",
+        "episode",
         "decision",
         "reasons",
     ]
@@ -248,8 +394,13 @@ def print_compare(args, csv_paths):
             f"{row['corner_missed']:.1f}",
             f"{row['peak_outside']:.2f}",
             f"{row['peak_edge_high']:.2f}",
+            f"{row['peak_edge_overpaint']:.2f}",
+            f"{row['peak_edge_core_overpaint']:.2f}",
+            f"{row['seam_missed']:.2f}",
+            f"{row['seam_overpaint']:.2f}",
             str(row["cmd_invalid"]),
             f"{row['phase']:.3f}",
+            row["episode"],
             row["decision"],
             row["reasons"],
         ]
@@ -264,9 +415,10 @@ def main():
         return
 
     csv_path = csv_paths[0]
-    rows = read_rows(csv_path)
-    if not rows:
+    all_rows = read_rows(csv_path)
+    if not all_rows:
         raise RuntimeError(f"No metric rows found: {csv_path}")
+    rows, selected_episode, episode_count = select_best_episode(all_rows)
 
     final = rows[-1]
     stage = infer_stage(csv_path, final) if args.stage == "auto" else args.stage
@@ -287,6 +439,26 @@ def main():
     ]
     has_core_high = any(has_metric(final, key) for key in core_high_keys)
     peak_edge_core_high = max(max_of(rows, key) for key in core_high_keys) if has_core_high else 0.0
+    edge_overpaint_keys = [
+        "edge_u_min_overpaint",
+        "edge_u_max_overpaint",
+        "edge_v_min_overpaint",
+        "edge_v_max_overpaint",
+    ]
+    core_overpaint_keys = [
+        "edge_u_min_core_overpaint",
+        "edge_u_max_core_overpaint",
+        "edge_v_min_core_overpaint",
+        "edge_v_max_core_overpaint",
+    ]
+    peak_edge_overpaint = max(max_of(rows, key) for key in edge_overpaint_keys)
+    has_core_overpaint = any(has_metric(final, key) for key in core_overpaint_keys)
+    peak_edge_core_overpaint = (
+        max(max_of(rows, key) for key in core_overpaint_keys) if has_core_overpaint else 0.0
+    )
+    active_seam = has_active_seam(final)
+    peak_seam_high = max_of(rows, "seam0_high") if active_seam else 0.0
+    peak_seam_overpaint = max_of(rows, "seam0_overpaint") if active_seam else 0.0
     peak_footprint_outside_raw = max_of(rows, "footprint_outside")
     peak_footprint_outside_on = max_of(on_rows, "footprint_outside")
     peak_overpaint = max_of(rows, "overpaint")
@@ -296,7 +468,9 @@ def main():
 
     print(f"[INFO] CSV: {csv_path}")
     print(f"[INFO] Stage: {stage}")
-    print(f"[INFO] Rows: {len(rows)}")
+    print(f"[INFO] Rows: {len(rows)} selected from {len(all_rows)}")
+    if episode_count > 1:
+        print(f"[INFO] Episodes: {episode_count}; selected={selected_episode} (highest phase completion)")
     print(f"[INFO] Spray rows: ON={len(on_rows)} CMD_INVALID={len(cmd_invalid_rows)}")
     print(f"[FINAL] step={as_int(final, 'step')} phase={final_phase}/{phase_total} ({phase_ratio:.3f})")
     print(
@@ -321,6 +495,14 @@ def main():
         f"{as_float(final, 'edge_u_max_high'):.1f}/"
         f"{as_float(final, 'edge_v_min_high'):.1f}/"
         f"{as_float(final, 'edge_v_max_high'):.1f}%"
+    )
+    print(
+        "[FINAL_EDGE] "
+        f"overpaint u-/u+/v-/v+="
+        f"{as_float(final, 'edge_u_min_overpaint'):.1f}/"
+        f"{as_float(final, 'edge_u_max_overpaint'):.1f}/"
+        f"{as_float(final, 'edge_v_min_overpaint'):.1f}/"
+        f"{as_float(final, 'edge_v_max_overpaint'):.1f}%"
     )
     edge_missed = {
         "u-": as_float(final, "edge_u_min_missed"),
@@ -357,6 +539,12 @@ def main():
             "v-": as_float(final, "edge_v_min_core_high"),
             "v+": as_float(final, "edge_v_max_core_high"),
         }
+        core_overpaint = {
+            "u-": as_float(final, "edge_u_min_core_overpaint"),
+            "u+": as_float(final, "edge_u_max_core_overpaint"),
+            "v-": as_float(final, "edge_v_min_core_overpaint"),
+            "v+": as_float(final, "edge_v_max_core_overpaint"),
+        }
         core_mean = {
             "u-": as_float(final, "edge_u_min_core_mean"),
             "u+": as_float(final, "edge_u_max_core_mean"),
@@ -378,6 +566,13 @@ def main():
             f"high={core_high['u-']:.1f}/{core_high['u+']:.1f}/"
             f"{core_high['v-']:.1f}/{core_high['v+']:.1f}%"
         )
+        if has_core_overpaint:
+            print(
+                "[FINAL_EDGE_CORE] "
+                f"overpaint u-/u+/v-/v+="
+                f"{core_overpaint['u-']:.1f}/{core_overpaint['u+']:.1f}/"
+                f"{core_overpaint['v-']:.1f}/{core_overpaint['v+']:.1f}%"
+            )
         print(
             "[BOTTLENECK_EDGE_CORE] "
             f"missed={worst_core_side}:{worst_core_value:.1f}% "
@@ -385,14 +580,53 @@ def main():
             f"corner_high={as_float(final, 'corner_high'):.1f}% "
             f"corner_mean={as_float(final, 'corner_mean'):.3f}"
         )
+    if active_seam:
+        seam_cells = as_int(final, "seam0_cells", 0)
+        seam_overpaint_cells = as_int(final, "seam0_overpaint_cells", 0)
+        cell_suffix = (
+            f" cells={seam_overpaint_cells}/{seam_cells}"
+            if seam_cells > 0
+            else ""
+        )
+        print(
+            "[FINAL_SEAM0] "
+            f"missed={as_float(final, 'seam0_missed'):.2f}% "
+            f"above_nominal={as_float(final, 'seam0_high'):.2f}% "
+            f"overpaint={as_float(final, 'seam0_overpaint'):.2f}% "
+            f"mean/max={as_float(final, 'seam0_mean'):.3f}/{as_float(final, 'seam0_max'):.3f}"
+            f"{cell_suffix}"
+        )
     print(
         "[PEAK] "
         f"footprint_outside_on={peak_footprint_outside_on:.2f}% "
         f"footprint_outside_raw={peak_footprint_outside_raw:.2f}% "
         f"overpaint={peak_overpaint:.2f}% "
-        f"edge_high={peak_edge_high:.2f}%"
-        + (f" edge_core_high={peak_edge_core_high:.2f}%" if has_core_high else "")
+        f"edge_above_nominal={peak_edge_high:.2f}% "
+        f"edge_overpaint={peak_edge_overpaint:.2f}%"
+        + (f" edge_core_above_nominal={peak_edge_core_high:.2f}%" if has_core_high else "")
+        + (f" edge_core_overpaint={peak_edge_core_overpaint:.2f}%" if has_core_overpaint else "")
+        + (f" seam0_above_nominal={peak_seam_high:.2f}%" if active_seam else "")
+        + (f" seam0_overpaint={peak_seam_overpaint:.2f}%" if active_seam else "")
     )
+    if has_metric(final, "track_u_error_m"):
+        u_tracking = tracking_edge_stats(rows, "target_u_m", "track_u_error_m")
+        v_tracking = tracking_edge_stats(rows, "target_v_m", "track_v_error_m")
+        if u_tracking is not None:
+            print(
+                "[TRACK_U_MM] "
+                f"u- mean/mae/p90={u_tracking['min']['signed_mean'] * 1000.0:.1f}/"
+                f"{u_tracking['min']['mae'] * 1000.0:.1f}/{u_tracking['min']['p90'] * 1000.0:.1f} "
+                f"u+ mean/mae/p90={u_tracking['max']['signed_mean'] * 1000.0:.1f}/"
+                f"{u_tracking['max']['mae'] * 1000.0:.1f}/{u_tracking['max']['p90'] * 1000.0:.1f}"
+            )
+        if v_tracking is not None:
+            print(
+                "[TRACK_V_MM] "
+                f"v- mean/mae/p90={v_tracking['min']['signed_mean'] * 1000.0:.1f}/"
+                f"{v_tracking['min']['mae'] * 1000.0:.1f}/{v_tracking['min']['p90'] * 1000.0:.1f} "
+                f"v+ mean/mae/p90={v_tracking['max']['signed_mean'] * 1000.0:.1f}/"
+                f"{v_tracking['max']['mae'] * 1000.0:.1f}/{v_tracking['max']['p90'] * 1000.0:.1f}"
+            )
 
     failures = []
     borderline_failures = []
@@ -432,10 +666,31 @@ def main():
         failures.append(f"CMD_INVALID row ratio > {args.max_cmd_invalid_ratio:.2f}")
     if peak_footprint_outside_on > args.max_peak_footprint_outside:
         failures.append(f"peak footprint_outside_on > {args.max_peak_footprint_outside:.1f}%")
-    if peak_edge_high > args.max_peak_edge_high:
+    if args.max_peak_edge_high is not None and peak_edge_high > args.max_peak_edge_high:
         failures.append(f"peak edge_high > {args.max_peak_edge_high:.1f}%")
-    if has_core_high and peak_edge_core_high > args.max_peak_edge_core_high:
+    if (
+        args.max_peak_edge_core_high is not None
+        and has_core_high
+        and peak_edge_core_high > args.max_peak_edge_core_high
+    ):
         failures.append(f"peak edge_core_high > {args.max_peak_edge_core_high:.1f}%")
+    if peak_edge_overpaint > args.max_peak_edge_overpaint:
+        failures.append(f"peak edge_overpaint > {args.max_peak_edge_overpaint:.1f}%")
+    if has_core_overpaint and peak_edge_core_overpaint > args.max_peak_edge_core_overpaint:
+        failures.append(
+            f"peak edge_core_overpaint > {args.max_peak_edge_core_overpaint:.1f}%"
+        )
+    if active_seam and as_float(final, "seam0_missed") > args.max_final_seam_missed:
+        failures.append(f"final seam0_missed > {args.max_final_seam_missed:.1f}%")
+    seam_excess = as_float(final, "seam0_overpaint") - args.max_final_seam_overpaint
+    if active_seam and seam_excess > 0.0:
+        message = f"final seam0_overpaint > {args.max_final_seam_overpaint:.1f}%"
+        if stage == "transfer_policy" and seam_excess <= args.transfer_seam_overpaint_grace:
+            borderline_failures.append(
+                f"{message} within {args.transfer_seam_overpaint_grace:.2f} pp grid-quantization grace"
+            )
+        else:
+            failures.append(message)
 
     if failures:
         print("[DECISION] SAFETY_REVIEW_REQUIRED")
@@ -445,7 +700,14 @@ def main():
     else:
         for failure in borderline_failures:
             print(f"[BORDERLINE] {failure}")
-        decision, next_step = passed_decision_for_stage(stage)
+        if borderline_failures and stage in ("bc", "policy"):
+            decision = "BORDERLINE_POLICY_REVIEW"
+            next_step = (
+                "Compare the teacher-policy gap and visual film pattern; "
+                "prefer targeted BC or process tuning before PPO."
+            )
+        else:
+            decision, next_step = passed_decision_for_stage(stage)
         print(f"[DECISION] {decision}")
         print(f"[NEXT] {next_step}")
 

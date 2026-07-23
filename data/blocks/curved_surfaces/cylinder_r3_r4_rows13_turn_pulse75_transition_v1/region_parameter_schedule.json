@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "status": "NOOP_BASELINE_READY",
+  "block": "D:\\arm_project\\data\\blocks\\curved_surfaces\\cylinder_r3_r4_rows13_turn_pulse75_transition_v1",
+  "source_course": "D:\\arm_project\\data\\blocks\\curved_surfaces\\cylinder_r3_r4_rows13_turn_pulse75_transition_v1\\optimized_aco_waypoints.pt",
+  "source_partition": "D:\\arm_project\\data\\blocks\\curved_surfaces\\cylinder_r3_r4_rows13_turn_pulse75_transition_v1\\curvature_partition.json",
+  "source_alignment": "D:\\arm_project\\data\\blocks\\curved_surfaces\\cylinder_r3_r4_rows13_turn_pulse75_transition_v1\\partition_course_alignment.json",
+  "companion_schedule": "D:\\arm_project\\data\\blocks\\curved_surfaces\\cylinder_r3_r4_rows13_turn_pulse75_transition_v1\\region_parameter_schedule.pt",
+  "waypoint_count": 2823,
+  "frame": {
+    "mode": "minus_dynamic_workpiece_pos",
+    "offset": [
+      1.5,
+      2.0,
+      1.0
+    ],
+    "inside_fraction": 1.0
+  },
+  "regions": [
+    {
+      "region_id": 0,
+      "curvature_center": 0.25000086426734924,
+      "waypoint_fraction": 0.495926319518243,
+      "parameters": {
+        "target_speed_scale": 1.0,
+        "standoff_offset_m": 0.0,
+        "deposit_rate_scale": 1.0
+      }
+    },
+    {
+      "region_id": 1,
+      "curvature_center": 0.3333486318588257,
+      "waypoint_fraction": 0.504073680481757,
+      "parameters": {
+        "target_speed_scale": 1.0,
+        "standoff_offset_m": 0.0,
+        "deposit_rate_scale": 1.0
+      }
+    }
+  ],
+  "transition": {
+    "mode": "smoothstep",
+    "half_width_m": 0.01835282960498408,
+    "waypoint_count": 186,
+    "waypoint_fraction": 0.06588735387885228
+  },
+  "invariants": {
+    "path_geometry_modified": false,
+    "spray_mask_modified": false,
+    "positions_sha256": "67f7ec5ec4dc9f63eabf72bc2a095e355ab2b424d8c2d562f96dd8f4651b3b89",
+    "spray_mask_sha256": "c3e39f6d3ba2593f8dfc91b7c74e1b78b555efc0c30bc8d2735003fb544a8aac"
+  },
+  "next": "Ablate one region parameter at a time; keep path and spray mask frozen."
+}

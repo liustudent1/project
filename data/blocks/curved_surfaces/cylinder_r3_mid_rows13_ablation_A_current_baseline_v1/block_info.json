@@ -1,0 +1,94 @@
+{
+  "schema_version": 3,
+  "sub_name": "cylinder_r3_mid_rows13_ablation_A_current_baseline_v1",
+  "surface_mode": "cylinder",
+  "surface_center": [
+    0.0,
+    0.0,
+    0.09
+  ],
+  "surface_normal": [
+    -0.0,
+    -0.20791169081775934,
+    -0.9781476007338057
+  ],
+  "surface_outward_normal": [
+    0.0,
+    0.20791169081775934,
+    0.9781476007338057
+  ],
+  "tangent_u": [
+    1.0,
+    0.0,
+    0.0
+  ],
+  "tangent_v": [
+    0.0,
+    0.9781476007338057,
+    -0.20791169081775934
+  ],
+  "extent_u": 1.8,
+  "extent_v": 1.4,
+  "cylinder_axis_point": [
+    0.0,
+    -0.623735072453278,
+    -2.844442802201417
+  ],
+  "cylinder_axis": [
+    1.0,
+    0.0,
+    0.0
+  ],
+  "cylinder_radius": 3.0,
+  "cylinder_angle_min": -0.02389382309401375,
+  "cylinder_angle_max": 0.4427728435726529,
+  "bounding_box": {
+    "min": [
+      -0.9,
+      -0.6954097212616156,
+      -0.17891978916562623
+    ],
+    "max": [
+      0.9,
+      0.6616046052495492,
+      0.1555275023920215
+    ],
+    "center": [
+      0.0,
+      -0.016902558006033186,
+      -0.01169614338680236
+    ],
+    "size": [
+      1.8,
+      1.3570143265111647,
+      0.33444729155764774
+    ]
+  },
+  "coordinate_frame": {
+    "u": "cylinder axis distance",
+    "v": "signed arc length from patch apex",
+    "surface_normal": "desired inward spray direction"
+  },
+  "paint_model": {
+    "type": "cylinder_parametric_circular_footprint"
+  },
+  "course": {
+    "region_type": "low_curvature",
+    "principal_curvatures": [
+      0.0,
+      0.3333333333333333
+    ],
+    "center_tilt_deg": 12.0,
+    "margin_mode": "footprint",
+    "spray_cone_half_angle_deg": 12.0,
+    "line_profile": "uniform",
+    "turn_spray_mode": "edge_on",
+    "edge_pass_repeats": 0,
+    "edge_pass_axes": "v",
+    "edge_pass_sides": "auto",
+    "u_min_clearance": null,
+    "u_max_clearance": null,
+    "v_min_clearance": null,
+    "v_max_clearance": null
+  }
+}

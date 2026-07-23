@@ -6,7 +6,8 @@ from isaaclab.envs import ManagerBasedRLEnv
 from isaaclab.managers import SceneEntityCfg
 
 from envs import surface_metadata
-from envs.gantry_kinematics import nozzle_tcp_from_sensor_data
+from envs.gantry_kinematics import spray_tcp_from_robot_data
+from envs.isaaclab3_compat import torch_view
 
 ACTION_SCALE = 0.02
 NOMINAL_DEPOSIT_RATE = 0.075
@@ -27,7 +28,7 @@ def _expert_step(env: ManagerBasedRLEnv, length: int, step_shift: int = 0) -> to
 def current_ee_state(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torch.Tensor:
     """观测 1：自身 5 关节状态感知"""
     robot = env.scene[asset_cfg.name]
-    return robot.data.joint_pos
+    return torch_view(robot.data.joint_pos, name="robot.data.joint_pos")
 
 
 def unpainted_minimap(env: ManagerBasedRLEnv) -> torch.Tensor:
@@ -102,7 +103,7 @@ def expert_action_hint(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> tor
         return hint
 
     robot = env.scene[asset_cfg.name]
-    current = robot.data.joint_pos
+    current = torch_view(robot.data.joint_pos, name="robot.data.joint_pos")
     next_step = _expert_step(env, env.trajectory_length, step_shift=1)
     next_target = env.trajectory_tensor[next_step].to(env.device)
     hint[:, :5] = torch.clamp((next_target - current) / ACTION_SCALE, min=-1.0, max=1.0)
@@ -120,8 +121,9 @@ def expert_action_hint(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> tor
 
 def radar_depth_and_normal(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg) -> torch.Tensor:
     """观测 3：喷枪到表面的法向距离 + 表面局部 u/v 偏移。"""
-    ray_caster = env.scene.sensors[sensor_cfg.name]
-    pos_local, _ = nozzle_tcp_from_sensor_data(ray_caster.data, env.scene.env_origins)  # [N, 3]
+    pos_local, _ = spray_tcp_from_robot_data(
+        env.scene["robot"], env.scene.env_origins
+    )  # [N, 3]
 
     surface_center = surface_metadata.surface_center(env)
     u_axis, v_axis = surface_metadata.surface_frame(env)
@@ -143,10 +145,11 @@ def surface_geometry_state(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg) -
 
     Layout: local spray normal (3), principal curvature magnitudes (2),
     future normal change per metre (1), normalized boundary distance (1),
-    normalized target speed (1), and region code (plane=0/cylinder=1) (1).
+    normalized target speed (1), and region code (plane=0/curved=1) (1).
     """
-    ray_caster = env.scene.sensors[sensor_cfg.name]
-    nozzle_pos, _ = nozzle_tcp_from_sensor_data(ray_caster.data, env.scene.env_origins)
+    nozzle_pos, _ = spray_tcp_from_robot_data(
+        env.scene["robot"], env.scene.env_origins
+    )
     props = surface_metadata.surface_properties_at(env, nozzle_pos)
     local_normal = props[1]
     curvatures = props[-1]
@@ -168,7 +171,7 @@ def surface_geometry_state(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg) -
 
     region_code = torch.full(
         (env.num_envs,),
-        1.0 if surface_metadata.surface_mode(env) == "cylinder" else 0.0,
+        1.0 if surface_metadata.is_curved_surface(env) else 0.0,
         device=env.device,
     )
     return torch.cat(
@@ -225,7 +228,10 @@ def look_ahead_path(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torch.
 def expert_tracking_error(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg) -> torch.Tensor:
     """观测 4：抄作业误差 (用于第一阶段模仿学习)"""
     robot = env.scene[asset_cfg.name]
-    current_joints = robot.data.joint_pos
+    current_joints = torch_view(
+        robot.data.joint_pos,
+        name="robot.data.joint_pos",
+    )
 
     if hasattr(env, "trajectory_tensor") and hasattr(env, "trajectory_length"):
         current_steps = _expert_step(env, env.trajectory_length)

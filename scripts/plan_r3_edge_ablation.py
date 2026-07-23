@@ -21,6 +21,7 @@ class Variant:
     output: str
     notes: str
     course_args: tuple[str, ...]
+    episode_length_s: float | None = None
 
 
 def parse_args():
@@ -111,6 +112,7 @@ def variants():
                 "--edge_pass_sides", "left,right",
                 "--edge_pass_speed_scale", "4.0",
             ),
+            76.0,
         ),
         Variant(
             "F",
@@ -122,6 +124,27 @@ def variants():
                 "--edge_pass_axes", "both",
                 "--edge_pass_sides", "left,right,top,bottom",
                 "--edge_pass_speed_scale", "4.0",
+            ),
+            76.0,
+        ),
+        Variant(
+            "G",
+            "turn_pulse_50",
+            f"{base}_G_turn_pulse_50_v1",
+            "A 基线上仅在每次侧边转弯的中间 50% 步数开枪，降低行端重复沉积。",
+            (
+                "--turn_spray_mode", "edge_pulse",
+                "--turn_spray_fraction", "0.50",
+            ),
+        ),
+        Variant(
+            "H",
+            "turn_pulse_75",
+            f"{base}_H_turn_pulse_75_v1",
+            "A 基线上仅在每次侧边转弯的中间 75% 步数开枪，保留更多侧边覆盖。",
+            (
+                "--turn_spray_mode", "edge_pulse",
+                "--turn_spray_fraction", "0.75",
             ),
         ),
     ]
@@ -158,6 +181,7 @@ def csv_name(variant: Variant):
 
 
 def build_play_command(args, variant: Variant):
+    episode_length_s = variant.episode_length_s or args.episode_length_s
     return " ".join([
         command_prefix(args),
         "scripts\\play.py",
@@ -166,7 +190,7 @@ def build_play_command(args, variant: Variant):
         "--checkpoint",
         f'"{args.checkpoint}"',
         "--episode_length_s",
-        f"{args.episode_length_s:.1f}",
+        f"{episode_length_s:.1f}",
         "--enable_phase_tracking",
         "--phase_max_stall_steps",
         "12",

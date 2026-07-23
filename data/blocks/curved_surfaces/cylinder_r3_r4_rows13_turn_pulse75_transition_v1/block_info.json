@@ -1,0 +1,122 @@
+{
+  "schema_version": 4,
+  "sub_name": "cylinder_r3_r4_rows13_turn_pulse75_transition_v1",
+  "surface_mode": "piecewise_cylinder",
+  "surface_center": [
+    0.0,
+    0.0,
+    0.09
+  ],
+  "surface_normal": [
+    -0.0,
+    -0.20791169081775934,
+    -0.9781476007338057
+  ],
+  "surface_outward_normal": [
+    0.0,
+    0.20791169081775934,
+    0.9781476007338057
+  ],
+  "tangent_u": [
+    1.0,
+    0.0,
+    0.0
+  ],
+  "tangent_v": [
+    0.0,
+    0.9781476007338057,
+    -0.20791169081775934
+  ],
+  "extent_u": 1.8,
+  "extent_v": 1.4,
+  "piecewise_cylinders": [
+    {
+      "axis_point": [
+        0.0,
+        -0.623735072453278,
+        -2.844442802201417
+      ],
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "radius": 3.0,
+      "v_min": -0.7,
+      "v_max": 0.0,
+      "reference_v": 0.0
+    },
+    {
+      "axis_point": [
+        0.0,
+        -0.8316467632710374,
+        -3.822590402935223
+      ],
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "radius": 4.0,
+      "v_min": 0.0,
+      "v_max": 0.7,
+      "reference_v": 0.0
+    }
+  ],
+  "internal_seams": [
+    {
+      "name": "curvature_transition_v0",
+      "axis": "v",
+      "coord": 0.0,
+      "type": "curvature_transition",
+      "physical_gap": false,
+      "curvature_v_min": 0.3333333333333333,
+      "curvature_v_max": 0.25
+    }
+  ],
+  "bounding_box": {
+    "min": [
+      -0.8999999761581421,
+      -0.6954097151756287,
+      -0.1609058380126953
+    ],
+    "max": [
+      0.8999999761581421,
+      0.6685118079185486,
+      0.15552735328674316
+    ],
+    "center": [
+      0.0,
+      -0.013448953628540039,
+      -0.0026892423629760742
+    ],
+    "size": [
+      1.7999999523162842,
+      1.3639215230941772,
+      0.3164331912994385
+    ]
+  },
+  "coordinate_frame": {
+    "u": "cylinder axis distance",
+    "v": "continuous signed arc length through the curvature transition",
+    "surface_normal": "desired inward spray direction"
+  },
+  "paint_model": {
+    "type": "piecewise_cylinder_parametric_circular_footprint"
+  },
+  "course": {
+    "region_type": "curvature_transition",
+    "principal_curvatures": [
+      0.0,
+      [
+        0.3333333333333333,
+        0.25
+      ]
+    ],
+    "partition_basis": "measured_curvature_change",
+    "artificial_split": false,
+    "center_tilt_deg": 12.0,
+    "turn_spray_mode": "edge_pulse",
+    "turn_spray_fraction": 0.75
+  }
+}
