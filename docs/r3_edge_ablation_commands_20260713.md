@@ -138,7 +138,7 @@ Convert OBJ to USD:
 Pure teacher replay:
 
 ```powershell
-& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\play.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_E_u_edge_fast_pass_v1 --checkpoint "D:\arm_project\logs\shape_03_large_phase_speed_final_v1\model_1511.pt" --episode_length_s 64.0 --enable_phase_tracking --phase_max_stall_steps 12 --speed_compensated_deposit --enable_surface_geometry_obs --disable_invalid_spray_termination --expert_action_blend 1.0 --paint_deposit_rate 0.0408 --require_contained_footprint --footprint_containment_margin 0.000 --edge_metric_band_fraction 0.080 --metrics_export_path logs\replay_metrics\r3_edge_ablation_E_u_edge_fast_pass_pure_teacher.csv --metrics_export_interval 10 --progress_interval 100 --smooth_paint_vis --stop_on_phase_complete --phase_complete_hold_steps 80 --hold_final_frame
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\play.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_E_u_edge_fast_pass_v1 --checkpoint "D:\arm_project\logs\shape_03_large_phase_speed_final_v1\model_1511.pt" --episode_length_s 76.0 --enable_phase_tracking --phase_max_stall_steps 12 --speed_compensated_deposit --enable_surface_geometry_obs --disable_invalid_spray_termination --expert_action_blend 1.0 --paint_deposit_rate 0.0408 --require_contained_footprint --footprint_containment_margin 0.000 --edge_metric_band_fraction 0.080 --metrics_export_path logs\replay_metrics\r3_edge_ablation_E_u_edge_fast_pass_pure_teacher.csv --metrics_export_interval 10 --progress_interval 100 --smooth_paint_vis --stop_on_phase_complete --phase_complete_hold_steps 80 --hold_final_frame
 ```
 
 Summarize:
@@ -166,7 +166,7 @@ Convert OBJ to USD:
 Pure teacher replay:
 
 ```powershell
-& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\play.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_F_all_edge_fast_pass_v1 --checkpoint "D:\arm_project\logs\shape_03_large_phase_speed_final_v1\model_1511.pt" --episode_length_s 64.0 --enable_phase_tracking --phase_max_stall_steps 12 --speed_compensated_deposit --enable_surface_geometry_obs --disable_invalid_spray_termination --expert_action_blend 1.0 --paint_deposit_rate 0.0408 --require_contained_footprint --footprint_containment_margin 0.000 --edge_metric_band_fraction 0.080 --metrics_export_path logs\replay_metrics\r3_edge_ablation_F_all_edge_fast_pass_pure_teacher.csv --metrics_export_interval 10 --progress_interval 100 --smooth_paint_vis --stop_on_phase_complete --phase_complete_hold_steps 80 --hold_final_frame
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\play.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_F_all_edge_fast_pass_v1 --checkpoint "D:\arm_project\logs\shape_03_large_phase_speed_final_v1\model_1511.pt" --episode_length_s 76.0 --enable_phase_tracking --phase_max_stall_steps 12 --speed_compensated_deposit --enable_surface_geometry_obs --disable_invalid_spray_termination --expert_action_blend 1.0 --paint_deposit_rate 0.0408 --require_contained_footprint --footprint_containment_margin 0.000 --edge_metric_band_fraction 0.080 --metrics_export_path logs\replay_metrics\r3_edge_ablation_F_all_edge_fast_pass_pure_teacher.csv --metrics_export_interval 10 --progress_interval 100 --smooth_paint_vis --stop_on_phase_complete --phase_complete_hold_steps 80 --hold_final_frame
 ```
 
 Summarize:
@@ -175,12 +175,130 @@ Summarize:
 python scripts\summarize_replay_metrics.py --csv logs\replay_metrics\r3_edge_ablation_F_all_edge_fast_pass_pure_teacher.csv --stage teacher --edge_decision_mode core
 ```
 
+### G. turn_pulse_50
+
+A 基线上仅在每次侧边转弯的中间 50% 步数开枪，降低行端重复沉积。
+
+Generate course:
+
+```powershell
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\generate_curved_surface_course.py --output curved_surfaces/cylinder_r3_mid_rows13_ablation_G_turn_pulse_50_v1 --radius 3.0 --rows 13 --margin_mode footprint --footprint_margin_clearance 0.001 --total_steps 2835 --target_spray_speed 0.4236 --line_profile uniform --entry_hold_steps 40 --turn_steps 14 --turn_spray_mode edge_pulse --terminal_off_steps 80 --turn_spray_fraction 0.50
+```
+
+Convert OBJ to USD:
+
+```powershell
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p vision\convert_obj_to_usd.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_G_turn_pulse_50_v1 --headless
+```
+
+Pure teacher replay:
+
+```powershell
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\play.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_G_turn_pulse_50_v1 --checkpoint "D:\arm_project\logs\shape_03_large_phase_speed_final_v1\model_1511.pt" --episode_length_s 64.0 --enable_phase_tracking --phase_max_stall_steps 12 --speed_compensated_deposit --enable_surface_geometry_obs --disable_invalid_spray_termination --expert_action_blend 1.0 --paint_deposit_rate 0.0408 --require_contained_footprint --footprint_containment_margin 0.000 --edge_metric_band_fraction 0.080 --metrics_export_path logs\replay_metrics\r3_edge_ablation_G_turn_pulse_50_pure_teacher.csv --metrics_export_interval 10 --progress_interval 100 --smooth_paint_vis --stop_on_phase_complete --phase_complete_hold_steps 80 --hold_final_frame
+```
+
+Summarize:
+
+```powershell
+python scripts\summarize_replay_metrics.py --csv logs\replay_metrics\r3_edge_ablation_G_turn_pulse_50_pure_teacher.csv --stage teacher --edge_decision_mode core
+```
+
+### H. turn_pulse_75
+
+A 基线上仅在每次侧边转弯的中间 75% 步数开枪，保留更多侧边覆盖。
+
+Generate course:
+
+```powershell
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\generate_curved_surface_course.py --output curved_surfaces/cylinder_r3_mid_rows13_ablation_H_turn_pulse_75_v1 --radius 3.0 --rows 13 --margin_mode footprint --footprint_margin_clearance 0.001 --total_steps 2835 --target_spray_speed 0.4236 --line_profile uniform --entry_hold_steps 40 --turn_steps 14 --turn_spray_mode edge_pulse --terminal_off_steps 80 --turn_spray_fraction 0.75
+```
+
+Convert OBJ to USD:
+
+```powershell
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p vision\convert_obj_to_usd.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_H_turn_pulse_75_v1 --headless
+```
+
+Pure teacher replay:
+
+```powershell
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\play.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_H_turn_pulse_75_v1 --checkpoint "D:\arm_project\logs\shape_03_large_phase_speed_final_v1\model_1511.pt" --episode_length_s 64.0 --enable_phase_tracking --phase_max_stall_steps 12 --speed_compensated_deposit --enable_surface_geometry_obs --disable_invalid_spray_termination --expert_action_blend 1.0 --paint_deposit_rate 0.0408 --require_contained_footprint --footprint_containment_margin 0.000 --edge_metric_band_fraction 0.080 --metrics_export_path logs\replay_metrics\r3_edge_ablation_H_turn_pulse_75_pure_teacher.csv --metrics_export_interval 10 --progress_interval 100 --smooth_paint_vis --stop_on_phase_complete --phase_complete_hold_steps 80 --hold_final_frame
+```
+
+Summarize:
+
+```powershell
+python scripts\summarize_replay_metrics.py --csv logs\replay_metrics\r3_edge_ablation_H_turn_pulse_75_pure_teacher.csv --stage teacher --edge_decision_mode core
+```
+
 ## Compare All Results
 
 After all CSV files are generated, run:
 
 ```powershell
-python scripts\summarize_replay_metrics.py --compare --csv logs\replay_metrics\r3_edge_ablation_A_current_baseline_pure_teacher.csv logs\replay_metrics\r3_edge_ablation_B_zero_clearance_pure_teacher.csv logs\replay_metrics\r3_edge_ablation_C_edge_slow_profile_pure_teacher.csv logs\replay_metrics\r3_edge_ablation_D_turn_spray_off_pure_teacher.csv logs\replay_metrics\r3_edge_ablation_E_u_edge_fast_pass_pure_teacher.csv logs\replay_metrics\r3_edge_ablation_F_all_edge_fast_pass_pure_teacher.csv --stage teacher --edge_decision_mode core
+python scripts\summarize_replay_metrics.py --compare --csv logs\replay_metrics\r3_edge_ablation_A_current_baseline_pure_teacher.csv logs\replay_metrics\r3_edge_ablation_B_zero_clearance_pure_teacher.csv logs\replay_metrics\r3_edge_ablation_C_edge_slow_profile_pure_teacher.csv logs\replay_metrics\r3_edge_ablation_D_turn_spray_off_pure_teacher.csv logs\replay_metrics\r3_edge_ablation_E_u_edge_fast_pass_pure_teacher.csv logs\replay_metrics\r3_edge_ablation_F_all_edge_fast_pass_pure_teacher.csv logs\replay_metrics\r3_edge_ablation_G_turn_pulse_50_pure_teacher.csv logs\replay_metrics\r3_edge_ablation_H_turn_pulse_75_pure_teacher.csv --stage teacher --edge_decision_mode core
 ```
 
 Recommended decision rule: if pure teacher fails on edge/core metrics, tune the expert course before BC or PPO.
+
+## H Spray-Head-Only BC Refresh
+
+H pure teacher 已通过，但旧 BC policy 在 `u-` 出现 `edge_core_high=4.27%` 和 `core_missed=41.0%`。本轮只校正喷枪开关，不更新运动轨迹。
+
+Train spray head only:
+
+```powershell
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\train.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_H_turn_pulse_75_v1 --num_envs 8192 --max_iterations 0 --resume_path "D:\arm_project\logs\curve_cylinder_r3_rows13_margin1_safe_bc_recovery_v1\model_bc_warmup.pt" --log_dir logs\curve_cylinder_r3_ablation_H_sprayhead_bc_v1 --episode_length_s 64.0 --enable_phase_tracking --phase_max_stall_steps 12 --speed_compensated_deposit --enable_surface_geometry_obs --disable_invalid_spray_termination --expert_rotary_action_weight 4.0 --expert_spray_action_weight 8.0 --paint_deposit_rate 0.0408 --require_contained_footprint --footprint_containment_margin 0.000 --reset_optimizer_state --bc_warmup_steps 3600 --bc_warmup_lr 2e-5 --bc_safe_spray_targets --bc_safe_spray_margin 0.000 --bc_spray_head_only --bc_spray_transition_window 3 --bc_spray_transition_weight 12.0 --bc_warmup_replay_passes 3 --bc_warmup_replay_envs 8 --bc_warmup_replay_batch_size 512 --bc_warmup_log_interval 100 --bc_warmup_save --headless
+```
+
+Policy-only replay:
+
+```powershell
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\play.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_H_turn_pulse_75_v1 --checkpoint "D:\arm_project\logs\curve_cylinder_r3_ablation_H_sprayhead_bc_v1\model_bc_warmup.pt" --episode_length_s 64.0 --enable_phase_tracking --phase_max_stall_steps 12 --speed_compensated_deposit --enable_surface_geometry_obs --disable_invalid_spray_termination --paint_deposit_rate 0.0408 --require_contained_footprint --footprint_containment_margin 0.000 --edge_metric_band_fraction 0.080 --metrics_export_path logs\replay_metrics\r3_edge_ablation_H_sprayhead_bc_policy.csv --metrics_export_interval 10 --progress_interval 100 --smooth_paint_vis --stop_on_phase_complete --phase_complete_hold_steps 80 --hold_final_frame
+```
+
+Summarize and compare:
+
+```powershell
+python scripts\summarize_replay_metrics.py --csv logs\replay_metrics\r3_edge_ablation_H_sprayhead_bc_policy.csv --stage bc --edge_decision_mode core
+python scripts\summarize_replay_metrics.py --compare --csv logs\replay_metrics\r3_edge_ablation_H_turn_pulse_75_pure_teacher.csv logs\replay_metrics\r3_edge_ablation_H_from_current_bc_policy.csv logs\replay_metrics\r3_edge_ablation_H_sprayhead_bc_policy.csv --stage auto --edge_decision_mode core
+```
+
+Acceptance gate: `painted >= 90%`, `overpaint <= 0.6%`, `edge_missed <= 38%`, every core edge missed `<= 40%`, `edge_core_high <= 4%`, and no visible left/right thick band. Do not run PPO before this gate passes.
+
+## H U-Min Move2-Head-Only BC
+
+Spray-head-only BC 已将 overpaint 降至 0.15%、edge core high 降至 2.56%，但 `u-` 漏喷未变化。本轮从 spray-head checkpoint 继续，只更新动作维 1（move2 / surface u）。
+
+Train move2 output row only:
+
+```powershell
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\train.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_H_turn_pulse_75_v1 --num_envs 8192 --max_iterations 0 --resume_path "D:\arm_project\logs\curve_cylinder_r3_ablation_H_sprayhead_bc_v1\model_bc_warmup.pt" --log_dir logs\curve_cylinder_r3_ablation_H_umin_move2_head_bc_v1 --episode_length_s 64.0 --enable_phase_tracking --phase_max_stall_steps 12 --speed_compensated_deposit --enable_surface_geometry_obs --disable_invalid_spray_termination --expert_rotary_action_weight 1.0 --expert_spray_action_weight 8.0 --paint_deposit_rate 0.0408 --require_contained_footprint --footprint_containment_margin 0.000 --reset_optimizer_state --bc_warmup_steps 3200 --bc_warmup_lr 1e-5 --bc_safe_spray_targets --bc_safe_spray_margin 0.000 --bc_motion_head_only --bc_motion_head_dims 1 --bc_u_min_focus_band 0.100 --bc_u_min_focus_weight 6.0 --bc_warmup_replay_passes 2 --bc_warmup_replay_envs 8 --bc_warmup_replay_batch_size 512 --bc_warmup_log_interval 100 --bc_warmup_save --headless
+```
+
+Visible policy-only replay with local tracking diagnostics:
+
+```powershell
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\play.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_H_turn_pulse_75_v1 --checkpoint "D:\arm_project\logs\curve_cylinder_r3_ablation_H_umin_move2_head_bc_v1\model_bc_warmup.pt" --episode_length_s 64.0 --enable_phase_tracking --phase_max_stall_steps 12 --speed_compensated_deposit --enable_surface_geometry_obs --disable_invalid_spray_termination --paint_deposit_rate 0.0408 --require_contained_footprint --footprint_containment_margin 0.000 --edge_metric_band_fraction 0.080 --metrics_export_path logs\replay_metrics\r3_edge_ablation_H_umin_move2_head_bc_policy.csv --metrics_export_interval 10 --progress_interval 100 --smooth_paint_vis --stop_on_phase_complete --phase_complete_hold_steps 80 --hold_final_frame
+```
+
+Summarize:
+
+```powershell
+python scripts\summarize_replay_metrics.py --csv logs\replay_metrics\r3_edge_ablation_H_umin_move2_head_bc_policy.csv --stage bc --edge_decision_mode core
+python scripts\summarize_replay_metrics.py --compare --csv logs\replay_metrics\r3_edge_ablation_H_turn_pulse_75_pure_teacher.csv logs\replay_metrics\r3_edge_ablation_H_sprayhead_bc_policy.csv logs\replay_metrics\r3_edge_ablation_H_umin_move2_head_bc_policy.csv --stage auto --edge_decision_mode core
+```
+
+The summary now prints `[TRACK_U_MM]` and `[TRACK_V_MM]`. A positive `u-` signed error means the footprint centre is shifted inward from the planned u-min target; a negative value means it is shifted outward.
+
+## H Tracking Diagnostic Replay
+
+The move2-head-only candidate was rejected because `u-` missed became worse. After fixing `surface_points` injection, replay the retained spray-head checkpoint once to collect valid local tracking errors. This is diagnostic replay only; do not train another checkpoint yet.
+
+```powershell
+& "D:\miniconda\Scripts\conda.exe" run --no-capture-output -n env_isaaclab "D:\IsaacLab\isaaclab.bat" -p scripts\play.py --block curved_surfaces/cylinder_r3_mid_rows13_ablation_H_turn_pulse_75_v1 --checkpoint "D:\arm_project\logs\curve_cylinder_r3_ablation_H_sprayhead_bc_v1\model_bc_warmup.pt" --episode_length_s 64.0 --enable_phase_tracking --phase_max_stall_steps 12 --speed_compensated_deposit --enable_surface_geometry_obs --disable_invalid_spray_termination --paint_deposit_rate 0.0408 --require_contained_footprint --footprint_containment_margin 0.000 --edge_metric_band_fraction 0.080 --metrics_export_path logs\replay_metrics\r3_edge_ablation_H_sprayhead_bc_tracking_diag.csv --metrics_export_interval 10 --progress_interval 100 --smooth_paint_vis --stop_on_phase_complete --phase_complete_hold_steps 80 --hold_final_frame
+```
+
+```powershell
+python scripts\summarize_replay_metrics.py --csv logs\replay_metrics\r3_edge_ablation_H_sprayhead_bc_tracking_diag.csv --stage bc --edge_decision_mode core
+```

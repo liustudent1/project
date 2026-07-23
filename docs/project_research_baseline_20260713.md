@@ -166,15 +166,17 @@ J_seam =
 
 ## 6. R3 阶段实验优先级
 
-R3 阶段不要继续大范围搜索 PPO 参数。应先用 pure teacher 完成边缘工艺消融：
+R3 阶段不要继续大范围搜索 PPO 参数。已用 pure teacher 完成以下边缘工艺消融：
 
 ```text
-A 原始 raster，无边缘处理
-B 轨迹中心越过边界一定距离
-C 边缘降低速度或增加驻留
-D 调整开关枪提前量和延迟量
-E 主 raster 后增加局部补喷
-F 主 raster 与 seam pass 联合优化
+A 单次 raster，0.001 m footprint clearance，uniform，转弯 edge_on
+B footprint clearance 降为 0
+C 主 raster 行端减速
+D 转弯关枪
+E 主 raster 后追加 u 两侧快速补喷
+F 主 raster 后追加四边快速补喷
+G 转弯中间 50% 步数开枪
+H 转弯中间 75% 步数开枪
 ```
 
 先全部使用 pure teacher 执行，不引入策略误差。核心问题是：
@@ -183,7 +185,7 @@ F 主 raster 与 seam pass 联合优化
 R3 边缘漏喷究竟是专家轨迹工艺缺陷，还是策略没有正确跟踪专家轨迹？
 ```
 
-如果 pure teacher 同样漏喷，应先修改轨迹和工艺，而不是继续调 BC 或 PPO。
+第一轮结论是 A 通过专家上限门槛；B 出现数值边界无效喷涂，C 严重厚涂，D 两侧漏喷，E/F 重复覆盖并产生局部厚涂。第二轮 G/H 进一步证明转弯部分开枪有效：G 的 50% 占空比覆盖略不足，H 的 75% 占空比在保持 painted 90.67% 的同时将 overpaint 降至 0.20%、edge high 降至 0。后续以 H 进入 policy-only 迁移验证，不训练 B-G。
 
 ## 7. 课程升级门槛
 

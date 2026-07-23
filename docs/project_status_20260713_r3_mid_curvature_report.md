@@ -58,6 +58,33 @@ decision=READY_FOR_SHORT_PPO (borderline)
 
 该结果不是完全达标，而是“可作为临时候选继续推进”的边界状态。主要瓶颈仍是 `u-` 边缘核心漏喷略高。
 
+### 最新 pure-teacher 工艺基线
+
+R3 A-F 边缘消融已完成。当前专家上限最优方案为：
+
+```text
+block: curved_surfaces/cylinder_r3_mid_rows13_ablation_A_current_baseline_v1
+process: single raster + 0.001 m footprint clearance + uniform speed + turn edge_on
+painted=90.81%
+overpaint=0.40%
+edge_missed=36.90%
+edge_core_missed u-/u+/v-/v+=34.2/34.2/33.3/34.2%
+edge_core_high peak=3.42%
+decision=READY_FOR_SAFE_BC_WARMUP
+```
+
+该专家课程已经通过核心边缘门槛，优于此前 R3 policy-only 临时候选。下一步先用现有最佳 R3 BC checkpoint 在 A 上做 policy-only 迁移回放；只有迁移结果未达标时，才对 A 做新的 safe BC warmup。
+
+迁移回放结果为 painted 90.37%、overpaint 0.40%、edge_missed 38.69%，轨迹完整且顺滑。主要 teacher-policy gap 集中在 u- core missed（34.2% -> 40.2%），同时视觉观察提示左右转弯边存在相对厚涂。由于此前短 PPO 未改善该问题，当前先进行 G/H 转弯部分开枪 pure-teacher 消融，不直接 PPO。
+
+G/H 结果已经确认 H（转弯中间 75% 开枪）是更好的工艺折中：painted 90.67%、overpaint 0.20%、edge_missed 37.50%、edge high 0%。G 的 50% 占空比因 edge_missed 38.49% 被否决。当前推荐专家课程更新为 `cylinder_r3_mid_rows13_ablation_H_turn_pulse_75_v1`。
+
+H 的现有 BC checkpoint 迁移回放已完成：轨迹完整且视觉上左右厚涂较轻，但 painted 90.17%、edge_missed 39.48%、`u-` core missed 41.0%、edge core high 4.27%，未通过安全门槛。该差距集中在喷枪切换时序，当前不做 PPO；已新增 spray-head-only BC，冻结共享层和五维运动输出，仅针对 H 的 ON/OFF 切换窗口校正喷枪输出。
+
+Spray-head-only BC 已把 overpaint 从 0.30% 降至 0.15%、edge core high 从 4.27% 降至 2.56%，同时保持轨迹完整；但 edge_missed 39.48% 和 `u-` core missed 41.0% 完全不变。当前判断更新为：喷枪切换问题已经改善，剩余瓶颈是 `u-` 侧运动落点。下一轮只更新最终动作头的 move2 行，并导出局部 `u/v` 跟踪误差；仍不进入 PPO。
+
+Move2-head-only BC 已完成并被否决：总体 edge_missed 不变，`u-` core missed 反而从 41.0% 变为 41.9%。当前有效候选仍是 H spray-head-only checkpoint。首次 tracking CSV 的全零值来自 `play.py` 漏注入 waypoint `surface_points`，不是零跟踪误差；该工具链问题已修复，下一步仅重放保留候选收集真实 `u/v` 偏差，不继续 BC 或 PPO。
+
 ## 4. PPO polish 结论
 
 基于上述 BC 候选做短 PPO polish 后：
@@ -209,10 +236,11 @@ logs/protected_checkpoints/
 优先顺序：
 
 1. 冻结当前 R3 `margin1 + rate=0.0408` BC 结果为临时候选。
-2. 不再继续 `umin0` BC 分支，除非重新设计 BC 采样与入口恢复。
-3. 如要严格压低 `u- core missed`，优先从专家课程几何、入口行覆盖和边缘判定带宽入手。
-4. 进入真实曲率变化或真实拼接板材课程，验证“低曲率区域合并、真实边界才分区补缝”的研究路线。
-5. 后续提交前继续保持：先 pure teacher，再 BC policy-only，再短 PPO。
+2. 使用该 checkpoint 对最新 A 专家课程做 policy-only 迁移回放，量化 teacher-policy gap。
+3. 若迁移未达标，再对 A 做 safe BC warmup；不要直接进入 PPO。
+4. 不再继续 B/C/D/E/F 或 `umin0` 分支训练，它们已作为工艺反例保留。
+5. A 的角点 missed 仍为 75.0%，后续应设计局部、条件触发的角点工艺，不能采用整边重复补喷。
+6. R3 policy-only 达标后，进入连续曲率标准件，验证“低曲率区域合并、真实边界才分区”的路线。
 
 ## 9. 当前结论
 

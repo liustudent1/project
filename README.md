@@ -1,5 +1,11 @@
 # Template for Isaac Lab Projects
 
+> This working tree is the Isaac Sim 6.0.1 / Isaac Lab 3.0 migration branch.
+> Its verified scope, frozen contracts, asset requirements, and current stop point
+> are recorded in [docs/isaac601_migration_state_20260723.md](docs/isaac601_migration_state_20260723.md).
+> Repository and Git LFS policy is recorded in
+> [docs/version_control_policy_isaac601.md](docs/version_control_policy_isaac601.md).
+
 ## Overview
 
 This project/repository serves as a template for building projects or extensions based on Isaac Lab.

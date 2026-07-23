@@ -16,6 +16,11 @@ logs/
 code_backup/logs_archive_*/
 code_backup/project_file_cleanup_*/
 
+# Local gate diagnostics and archived fixture snapshots
+.gate*_archive_tmp/
+planning_data/parts/_backups/
+planning_data/fixtures/legacy_archives/
+
 # Model/checkpoint artifacts
 *.pt
 *.pth
@@ -30,6 +35,11 @@ code_backup/project_file_cleanup_*/
 *.obj
 *.stl
 *.ply
+
+# Required local runtime/test geometry (stored with Git LFS)
+!source/arm_project/arm_project/robots/moxing2/PRO.usd
+!planning_data/parts/plane_fixture_001/plane_fixture.obj
+!planning_data/parts/plane_fixture_001_schema_small/part_mesh.obj
 
 # Python packaging outputs
 *.egg-info/
