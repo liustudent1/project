@@ -16,7 +16,8 @@
   "mesh_hash": "315af7dd6f865af0c75b76dc1426967e9d715765b2d4aca4acb3322ad13edd84",
   "part_id": "plane_fixture_001",
   "region_ids": [
-    "region_001"
+    "region_001",
+    "region_m6_reachable_001"
   ],
   "schema_version": 1,
   "subdivision_config_hash": "91cc01ac9301211922eede2ff366b80aeca9c78f2daf0c5f3134fa1383186d71",

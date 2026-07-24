@@ -1317,6 +1317,7 @@ class RegionTaskWriter:
         grid_spacing_u: float | None = None,
         grid_spacing_v: float | None = None,
         grid_schema_version: int | None = None,
+        manifest_metadata: Mapping[str, Any] | None = None,
     ) -> Path:
         part_id = _safe_id(part_id, "part_id")
         region_id = _safe_id(region_id, "region_id")
@@ -1339,6 +1340,29 @@ class RegionTaskWriter:
             grid_spacing_v,
             grid_schema_version,
         )
+        normalized_manifest_metadata = (
+            {} if manifest_metadata is None else _jsonable(manifest_metadata)
+        )
+        if not isinstance(normalized_manifest_metadata, Mapping):
+            raise ValueError("manifest_metadata must be a mapping")
+        reserved_manifest_fields = _REGION_MANIFEST_FIELDS | {
+            "grid_spacing_u",
+            "grid_spacing_v",
+            "grid_schema_version",
+            "tcp_frame_schema_version",
+            "tcp_frame_contract_hash",
+            "tcp_frame_source",
+            "tcp_frame_physical_confirmation",
+            "deposition_model_schema_version",
+            "deposition_model_contract_hash",
+            "deposition_model_source",
+            "deposition_model_dtype",
+            "deposition_accumulation_semantics",
+            "deposition_max_thickness",
+        }
+        collisions = sorted(set(normalized_manifest_metadata).intersection(reserved_manifest_fields))
+        if collisions:
+            raise ValueError(f"manifest_metadata may not override reserved fields: {collisions}")
         part = _load_part_payload(self.root, part_id)
         cell_arrays = _arrays(cells)
         grid_arrays = _arrays(grid)
@@ -1379,6 +1403,11 @@ class RegionTaskWriter:
                 and _array_mappings_equal(existing.grid, grid_arrays)
                 and _array_mappings_equal(existing.boundaries, boundary_arrays)
                 and existing.entry_exit == _jsonable(entry_exit)
+                and {
+                    name: existing.manifest.get(name)
+                    for name in normalized_manifest_metadata
+                }
+                == dict(normalized_manifest_metadata)
             )
             if not same_content:
                 raise FileExistsError(
@@ -1412,6 +1441,7 @@ class RegionTaskWriter:
             "subdivision_config_hash": part.manifest["subdivision_config_hash"],
             **canonical_tcp_frame_metadata(),
             **canonical_deposition_model_metadata(),
+            **dict(normalized_manifest_metadata),
             "file_hashes": {path.name: file_hash(path) for path in paths.values()},
         }
         _validate_region_manifest(manifest, part_id, region_id)

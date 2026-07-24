@@ -3,6 +3,10 @@
     "region_001": {
       "manifest_hash": "94bf7068826a7ec5af6ec7fa947e786df56b6c76a5a629b61031a679f91cca81",
       "path": "regions/region_001"
+    },
+    "region_m6_reachable_001": {
+      "manifest_hash": "96753feeeb0c6aabab4c5abfec7157a66aa8b82380328c250c3efad8f6c3236b",
+      "path": "regions/region_m6_reachable_001"
     }
   },
   "schema_version": 1
