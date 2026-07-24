@@ -194,6 +194,15 @@ class IsaacPaintStateUpdater:
                 device=env.device,
             )
             env.autonomous_paint_grid[:] = self.initial_thickness
+        env.autonomous_deposition_allowed_mask = (
+            env.autonomous_valid_mask
+            & ~env.autonomous_forbidden_mask
+            & (
+                env.autonomous_target_mask
+                | env.autonomous_neighbor_region_mask
+                | env.autonomous_artificial_seam_mask
+            )
+        )
         env.autonomous_last_deposit = torch.zeros_like(env.autonomous_paint_grid)
         env.autonomous_last_distance = torch.full(
             (env.num_envs,),
@@ -332,7 +341,7 @@ class IsaacPaintStateUpdater:
         result = canonical_deposition_step(
             surface_positions=self.cell_positions,
             surface_normals=self.cell_normals,
-            valid_cell_mask=env.autonomous_valid_mask.reshape(-1),
+            valid_cell_mask=env.autonomous_deposition_allowed_mask.reshape(-1),
             tcp_position=tcp,
             spray_axis=direction,
             spray_enabled=enabled,
